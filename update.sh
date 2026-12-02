@@ -25,7 +25,7 @@ DEST="${ROUTER_MONITOR_DIR:-/data/router-monitor}"
 START="${ROUTER_MONITOR_START:-/data/router-monitor-start.sh}"
 BIN="$DEST/router-monitor"
 CONF="$DEST/update.conf"
-DEFAULT_UPDATE_BASE="https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@main"
+DEFAULT_UPDATE_BASE="https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest"
 LOCAL_VER=""
 REMOTE_VER=""
 BASE=""
@@ -42,13 +42,14 @@ die() { echo "[router-monitor][错误] $*" >&2; exit 1; }
 
 migrate_update_conf() {
     [ -f "$CONF" ] || return 0
-    grep -q '^UPDATE_BASE="https://gcore\.jsdelivr\.net/gh/Polarisazz/router-monitor@main"' "$CONF" 2>/dev/null || return 0
+    grep -Eq '^UPDATE_BASE="https://(gcore|cdn)\.jsdelivr\.net/gh/Polarisazz/router-monitor@main"' "$CONF" 2>/dev/null || return 0
     TMP="$CONF.migrate.$$"
-    if sed 's#https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@main#https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@main#' \
+    if sed -e 's#https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@main#https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest#' \
+        -e 's#https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@main#https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest#' \
         "$CONF" >"$TMP" 2>/dev/null \
         && chmod 600 "$TMP" 2>/dev/null \
         && mv -f "$TMP" "$CONF" 2>/dev/null; then
-        say "旧 gcore 更新源已切换到 cdn.jsdelivr.net。"
+        say "更新源已切换到 cdn.jsdelivr.net 的 @latest。"
     else
         rm -f "$TMP" 2>/dev/null || true
         warn "无法自动迁移 $CONF，请把 UPDATE_BASE 改为 $DEFAULT_UPDATE_BASE"
@@ -182,25 +183,6 @@ http_get() {
     fi
 }
 
-resolve_update_base() {
-    case "$BASE" in
-        https://*jsdelivr.net/gh/*@main) : ;;
-        *) return 0 ;;
-    esac
-    REPO_PATH="${BASE#*jsdelivr.net/gh/}"
-    REPO_PATH="${REPO_PATH%%@*}"
-    META="$(http_get "https://data.jsdelivr.com/v1/packages/gh/$REPO_PATH?t=$(date +%s 2>/dev/null || echo 0)")"
-    [ -n "$META" ] || return 0
-    LATEST="$(printf '%s' "$META" | tr -d ' \t\r\n' \
-        | sed -n 's/.*"versions":\[{"version":"\([^"]*\)".*/\1/p')"
-    [ -n "$LATEST" ] || return 0
-    case "$LATEST" in
-        *[!0-9A-Za-z._-]*) return 0 ;;
-    esac
-    BASE="https://cdn.jsdelivr.net/gh/$REPO_PATH@$LATEST"
-    say "jsDelivr 最新版本：$LATEST"
-}
-
 HASH_MODE=""
 if command -v sha256sum >/dev/null 2>&1; then
     HASH_MODE="sha256sum"
@@ -266,7 +248,6 @@ version_is_newer() {
 }
 
 say "本机版本：$LOCAL_VER"
-resolve_update_base
 say "更新源：$BASE"
 fetch_required "VERSION" "$WORK/VERSION"
 REMOTE_VER="$(head -n 1 "$WORK/VERSION" | tr -d '\r\n ')"

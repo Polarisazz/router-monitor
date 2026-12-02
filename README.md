@@ -1,4 +1,4 @@
-# router-monitor v1.4.3（免 Python 静态版）
+# router-monitor v1.4.4（免 Python 静态版）
 
 路由器状态监控面板，直接读取 Linux `/proc` 与 `/sys`，提供 CPU、内存、存储、网卡链路与吞吐、进程、温度、连接追踪和 3 分钟趋势图。
 
@@ -10,7 +10,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 
 ## 本次关键变化
 
-- v1.4.3 更新器查询 jsDelivr 版本 API 时带时间戳，再改用不可变的版本标签下载，彻底绕开 `@main` 分支缓存和 API 缓存。
+- v1.4.4 更新源改用 jsDelivr 的 `@latest` 别名，始终解析到最新标签，不受 `@main` 分支缓存影响。
 - v1.4.1 默认更新源改为 `cdn.jsdelivr.net`，并自动迁移旧的 gcore 默认地址。
 - v1.4.0 大屏布局改为三列等宽：第一行 CPU / 内存 / 系统信息，第二行 存储 / 流量 / 进程。
 - 网络卡片新增链路状态、协商速率、双工、MTU、MAC、桥接关系、错误/丢包增量和 conntrack 连接数；吞吐图改为上下行双线。
@@ -102,21 +102,21 @@ http://192.168.31.1:8091/
 
 ```sh
 wget -qO /tmp/router-monitor-update.sh \
-  https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.3/update.sh
+  https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.4/update.sh
 sh /tmp/router-monitor-update.sh \
-  --base https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.3
+  --base https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.4
 ```
 
 如果固件没有 `wget`，把第一行换成：
 
 ```sh
 curl -fsSL -o /tmp/router-monitor-update.sh \
-  https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.3/update.sh
+  https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.4/update.sh
 sh /tmp/router-monitor-update.sh \
-  --base https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.3
+  --base https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.4
 ```
 
-这条命令会直接把 v1.2.0 升到最新版（当前 v1.4.3），安装新的启动器和更新器，之后就可以只用 `sh /data/router-monitor-start.sh update`。
+这条命令会直接把 v1.2.0 升到最新版（当前 v1.4.4），安装新的启动器和更新器，之后就可以只用 `sh /data/router-monitor-start.sh update`。
 
 检查是否有新版本：
 
@@ -165,7 +165,7 @@ sh /data/router-monitor/update.sh --base https://raw.githubusercontent.com/Polar
 默认镜像地址由安装包写入 `/data/router-monitor/update.conf`：
 
 ```sh
-UPDATE_BASE="https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@main"
+UPDATE_BASE="https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest"
 ```
 
 修改后立即生效，可用 `sh /data/router-monitor/update.sh --check` 验证。仓库目录需要保持以下结构：
@@ -183,7 +183,7 @@ web/index.html
 
 > 不建议把私有仓库的 PAT 写进路由器。需要私有分发时，优先使用局域网只读镜像，或单独部署带访问控制的 HTTPS 更新源。
 
-> jsDelivr 对 `@main` 分支有缓存。v1.4.3 起更新器会带时间戳读取 `data.jsdelivr.com` 的版本列表，再切换到 `@<版本号>` 的不可变地址下载，因此不会受分支缓存或版本 API 缓存影响。如果版本 API 也不可达，才会回退到 `@main`。
+> v1.4.4 起更新源使用 `@latest`，它会解析到仓库最新的版本标签，不会读到 `@main` 的旧缓存。发布新版本后如果 `--check` 仍是旧版本，可以稍等几分钟再试。
 
 ## 配置
 
