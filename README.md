@@ -1,4 +1,4 @@
-# router-monitor v1.4.4（免 Python 静态版）
+# router-monitor v1.4.5（免 Python 静态版）
 
 路由器状态监控面板，直接读取 Linux `/proc` 与 `/sys`，提供 CPU、内存、存储、网卡链路与吞吐、进程、温度、连接追踪和 3 分钟趋势图。
 
@@ -10,9 +10,10 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 
 ## 本次关键变化
 
-- v1.4.4 更新源改用 jsDelivr 的 `@latest` 别名，始终解析到最新标签，不受 `@main` 分支缓存影响。
+- v1.4.5 更新器会同时探测 jsDelivr 的 fastly、gcore、cdn 节点，取最高版本后再切换到 `@<版本号>` 的不可变地址下载，避免单个节点缓存旧版。
+- v1.4.4 更新源改用 jsDelivr 的 `@latest` 别名，不再读取可能长期缓存的 `@main` 分支。
 - v1.4.1 默认更新源改为 `cdn.jsdelivr.net`，并自动迁移旧的 gcore 默认地址。
-- v1.4.0 大屏布局改为三列等宽：第一行 CPU / 内存 / 系统信息，第二行 存储 / 流量 / 进程。
+- 大屏布局为两行三列：第一行 CPU / 内存 / 系统信息，第二行 存储 / 流量 / 进程；首行三个模块等宽等高。
 - 网络卡片新增链路状态、协商速率、双工、MTU、MAC、桥接关系、错误/丢包增量和 conntrack 连接数；吞吐图改为上下行双线。
 - 新增 GitHub 手动更新：`sh /data/router-monitor-start.sh update`，后续更新不需要反复上传安装包。
 - 更新前校验 `VERSION` 与 SHA-256，升级失败或健康检查不通过时自动回滚到旧版本。
@@ -102,21 +103,21 @@ http://192.168.31.1:8091/
 
 ```sh
 wget -qO /tmp/router-monitor-update.sh \
-  https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.4/update.sh
+  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.5/update.sh
 sh /tmp/router-monitor-update.sh \
-  --base https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.4
+  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.5
 ```
 
 如果固件没有 `wget`，把第一行换成：
 
 ```sh
 curl -fsSL -o /tmp/router-monitor-update.sh \
-  https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.4/update.sh
+  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.5/update.sh
 sh /tmp/router-monitor-update.sh \
-  --base https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.4
+  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.5
 ```
 
-这条命令会直接把 v1.2.0 升到最新版（当前 v1.4.4），安装新的启动器和更新器，之后就可以只用 `sh /data/router-monitor-start.sh update`。
+这条命令会直接把 v1.2.0 升到最新版（当前 v1.4.5），安装新的启动器和更新器，之后就可以只用 `sh /data/router-monitor-start.sh update`。
 
 检查是否有新版本：
 
@@ -165,7 +166,7 @@ sh /data/router-monitor/update.sh --base https://raw.githubusercontent.com/Polar
 默认镜像地址由安装包写入 `/data/router-monitor/update.conf`：
 
 ```sh
-UPDATE_BASE="https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest"
+UPDATE_BASE="https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@latest"
 ```
 
 修改后立即生效，可用 `sh /data/router-monitor/update.sh --check` 验证。仓库目录需要保持以下结构：
@@ -183,7 +184,7 @@ web/index.html
 
 > 不建议把私有仓库的 PAT 写进路由器。需要私有分发时，优先使用局域网只读镜像，或单独部署带访问控制的 HTTPS 更新源。
 
-> v1.4.4 起更新源使用 `@latest`，它会解析到仓库最新的版本标签，不会读到 `@main` 的旧缓存。发布新版本后如果 `--check` 仍是旧版本，可以稍等几分钟再试。
+> v1.4.5 起更新器会从 fastly、gcore、cdn 三个 jsDelivr 节点分别读取 `@latest` 的 `VERSION`，选中最高版本后改用不可变的 `@<版本号>` 地址下载。即使某个节点短暂缓存旧版，也不会阻止更新。
 
 ## 配置
 

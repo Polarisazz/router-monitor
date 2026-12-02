@@ -25,7 +25,7 @@ DEST="${ROUTER_MONITOR_DIR:-/data/router-monitor}"
 START="${ROUTER_MONITOR_START:-/data/router-monitor-start.sh}"
 BIN="$DEST/router-monitor"
 CONF="$DEST/update.conf"
-DEFAULT_UPDATE_BASE="https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest"
+DEFAULT_UPDATE_BASE="https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@latest"
 LOCAL_VER=""
 REMOTE_VER=""
 BASE=""
@@ -42,14 +42,16 @@ die() { echo "[router-monitor][错误] $*" >&2; exit 1; }
 
 migrate_update_conf() {
     [ -f "$CONF" ] || return 0
-    grep -Eq '^UPDATE_BASE="https://(gcore|cdn)\.jsdelivr\.net/gh/Polarisazz/router-monitor@main"' "$CONF" 2>/dev/null || return 0
+    grep -Eq '^UPDATE_BASE="https://(gcore|cdn)\.jsdelivr\.net/gh/Polarisazz/router-monitor@(main|latest)"' "$CONF" 2>/dev/null || return 0
     TMP="$CONF.migrate.$$"
-    if sed -e 's#https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@main#https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest#' \
-        -e 's#https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@main#https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest#' \
+    if sed -e 's#https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@main#https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@latest#' \
+        -e 's#https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@latest#https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@latest#' \
+        -e 's#https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@main#https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@latest#' \
+        -e 's#https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest#https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@latest#' \
         "$CONF" >"$TMP" 2>/dev/null \
         && chmod 600 "$TMP" 2>/dev/null \
         && mv -f "$TMP" "$CONF" 2>/dev/null; then
-        say "更新源已切换到 cdn.jsdelivr.net 的 @latest。"
+        say "更新源已切换到 fastly.jsdelivr.net 的 @latest。"
     else
         rm -f "$TMP" 2>/dev/null || true
         warn "无法自动迁移 $CONF，请把 UPDATE_BASE 改为 $DEFAULT_UPDATE_BASE"
@@ -247,7 +249,41 @@ version_is_newer() {
     '
 }
 
+probe_update_mirrors() {
+    if [ -z "${RM_UPDATE_MIRRORS:-}" ]; then
+        case "$BASE" in
+            https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@latest|https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@latest|https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest|https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@main|https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@main|https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@main) ;;
+            *) return 0 ;;
+        esac
+    fi
+
+    MIRRORS="${RM_UPDATE_MIRRORS:-https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@latest https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@latest https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest}"
+    BEST_VER=""
+    BEST_BASE=""
+    STAMP="$(date +%s 2>/dev/null || echo 0)"
+    for MIRROR in $MIRRORS; do
+        MIRROR="${MIRROR%/}"
+        MIRROR_VER="$(http_get "$MIRROR/VERSION?rm=$STAMP" | head -n 1 | tr -d ' \t\r\n')"
+        [ -n "$MIRROR_VER" ] || continue
+        case "$MIRROR_VER" in
+            *[!0-9A-Za-z._-]*) continue ;;
+        esac
+        if [ -z "$BEST_VER" ] || version_is_newer "$MIRROR_VER" "$BEST_VER"; then
+            BEST_VER="$MIRROR_VER"
+            BEST_BASE="${MIRROR%@*}@$MIRROR_VER"
+        fi
+    done
+
+    if [ -n "$BEST_BASE" ]; then
+        BASE="$BEST_BASE"
+        say "更新节点已选定：$BASE（远端版本 $BEST_VER）"
+    else
+        warn "无法从 jsDelivr 多节点读取版本，回退到 $BASE"
+    fi
+}
+
 say "本机版本：$LOCAL_VER"
+probe_update_mirrors
 say "更新源：$BASE"
 fetch_required "VERSION" "$WORK/VERSION"
 REMOTE_VER="$(head -n 1 "$WORK/VERSION" | tr -d '\r\n ')"

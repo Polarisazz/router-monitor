@@ -2,8 +2,8 @@
 #
 # 默认值在 update.sh 中维护；只有需要切换仓库/分支时才需要修改本文件。
 #
-# 推荐：jsDelivr 的 GitHub 只读镜像（国内网络通常更稳定）
-# UPDATE_BASE="https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest"
+# 推荐：jsDelivr 的 GitHub 只读镜像（更新器会自动比较 fastly/gcore/cdn）
+# UPDATE_BASE="https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@latest"
 #
 # 官方 GitHub raw：
 # UPDATE_BASE="https://raw.githubusercontent.com/Polarisazz/router-monitor/main"
