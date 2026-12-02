@@ -148,13 +148,10 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;fl
 .net-foot .ctbar.warn > i{background:var(--amber)}
 .net-foot .ctbar.bad > i{background:var(--red)}
 .net-tools{display:flex;align-items:center;gap:8px;min-width:0}
-.linkbtn{
-  border:1px solid var(--line2);background:var(--panel2);color:var(--dim);
-  border-radius:8px;padding:4px 9px;font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap;
-}
-.linkbtn:hover,.linkbtn[aria-expanded="true"]{border-color:rgba(56,189,248,.5);color:var(--blue)}
 .net-detail{margin-top:10px;padding-top:9px;border-top:1px solid var(--line)}
 .net-detail-h{font-size:11px;color:var(--dim2);margin-bottom:4px}
+.net-detail .proc-wrap{max-height:280px;overflow:auto}
+.net-detail thead th{position:sticky;top:0;z-index:1;background:var(--panel)}
 .net-detail table{min-width:520px}
 .net-detail td{padding:6px 8px;font-size:11.5px}
 .net-detail th{padding:6px 8px}
@@ -335,7 +332,6 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px}
         <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="1.8"><path d="M12 20V10M6 20v-6M18 20v-9"/><circle cx="12" cy="6" r="2.4"/><path d="M8.5 4.5a5 5 0 0 1 7 0"/></svg></span>流量</div>
         <div class="net-tools">
           <div class="cmeta" id="wanIf">-</div>
-          <button class="linkbtn" id="netToggle" type="button" aria-expanded="false" aria-controls="netDetail">明细</button>
         </div>
       </div>
       <div class="net-total">
@@ -345,7 +341,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px}
       <div class="ifaces" id="ifaces"></div>
       <div class="net-foot" id="netFoot"></div>
       <div class="net-more" id="netMore"></div>
-      <div class="net-detail" id="netDetail" hidden>
+      <div class="net-detail" id="netDetail">
         <div class="net-detail-h">累计流量、数据包与错误（自接口计数重置以来）</div>
         <div class="proc-wrap">
           <table>
@@ -380,7 +376,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px}
     </section>
   </div>
 
-  <footer>router-monitor v<span id="ver">1.4.5</span> · 零依赖静态版 · 数据直接来自 /proc</footer>
+  <footer>router-monitor v<span id="ver">1.4.6</span> · 零依赖静态版 · 数据直接来自 /proc</footer>
 </div>
 
 <script>
@@ -630,7 +626,7 @@ function render(d){
     foot+='<span class="ct">连接追踪 <b style="color:var(--txt)">'+fmtCount(cnt)+'</b></span>';
   }
   $("netFoot").innerHTML=foot;
-  $("netMore").textContent = ifs.length>6 ? ("另有 "+(ifs.length-6)+" 个接口，点击“明细”查看累计流量与错误。") : "";
+  $("netMore").textContent = ifs.length>6 ? ("另有 "+(ifs.length-6)+" 个接口，累计流量与错误见下方明细。") : "";
   $("netChartLabel").textContent = wanScope? "WAN 吞吐（近 3 分钟）" : "总吞吐（近 3 分钟）";
   renderNetDetail(net);
 
@@ -779,15 +775,6 @@ $("authForm").addEventListener("submit",(ev)=>{
   tick();
 });
 $("authToken").addEventListener("input",()=>{ $("authErr").textContent=""; });
-
-$("netToggle").addEventListener("click",()=>{
-  const panel=$("netDetail");
-  const opening=panel.hidden;
-  panel.hidden=!opening;
-  $("netToggle").textContent=opening? "收起" : "明细";
-  $("netToggle").setAttribute("aria-expanded", opening? "true" : "false");
-  if(opening && last) renderNetDetail(last.network||{});
-});
 
 document.querySelectorAll(".tab").forEach(t=>{
   t.addEventListener("click",()=>{

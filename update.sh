@@ -30,6 +30,7 @@ LOCAL_VER=""
 REMOTE_VER=""
 BASE=""
 CLI_BASE=""
+CANDIDATE_BASES=""
 ACTION="update"
 FORCE=0
 WORK=""
@@ -39,6 +40,14 @@ INSTALL_STARTED=0
 say() { echo "[router-monitor] $*"; }
 warn() { echo "[router-monitor] 警告：$*" >&2; }
 die() { echo "[router-monitor][错误] $*" >&2; exit 1; }
+
+append_candidate_base() {
+    [ -n "$1" ] || return 0
+    case " $CANDIDATE_BASES " in
+        *" $1 "*) return 0 ;;
+    esac
+    CANDIDATE_BASES="${CANDIDATE_BASES:+$CANDIDATE_BASES }$1"
+}
 
 migrate_update_conf() {
     [ -f "$CONF" ] || return 0
@@ -122,6 +131,7 @@ esac
 case "$BASE" in
     http://*) warn "当前使用未加密的 HTTP 更新源：$BASE" ;;
 esac
+CANDIDATE_BASES="$BASE"
 
 WORK="/tmp/router-monitor-update.$$"
 [ ! -e "$WORK" ] || die "临时目录已存在：$WORK"
@@ -143,7 +153,8 @@ fetch_file() {
     rm -f "$OUT"
     DOWNLOAD_OK=0
     if command -v curl >/dev/null 2>&1; then
-        if curl -fsSL --connect-timeout 10 --max-time 120 \
+        if curl -fsSL --http1.1 --retry 2 --retry-delay 1 \
+            --connect-timeout 10 --max-time 120 \
             -A "router-monitor-updater/$LOCAL_VER" -o "$OUT" "$URL"; then
             DOWNLOAD_OK=1
         fi
@@ -166,15 +177,6 @@ fetch_file() {
         return 1
     fi
     return 0
-}
-
-fetch_required() {
-    REL="$1"
-    OUT="$2"
-    if ! fetch_file "$REL" "$OUT"; then
-        die "下载失败：$BASE/$REL
-     请检查路由器能否访问 GitHub、DNS 是否正常，以及该仓库/分支是否为公开可读。"
-    fi
 }
 
 http_get() {
@@ -219,18 +221,40 @@ expected_hash() {
     ' "$WORK/SHA256SUMS"
 }
 
-verify_required() {
+download_plain() {
     REL="$1"
+    OUT="$2"
+    for CANDIDATE in $CANDIDATE_BASES; do
+        BASE="$CANDIDATE"
+        if fetch_file "$REL" "$OUT"; then
+            return 0
+        fi
+        warn "下载失败，尝试下一个节点：$BASE/$REL"
+    done
+    return 1
+}
+
+download_verified() {
+    REL="$1"
+    OUT="$2"
     EXPECT="$(expected_hash "$REL")"
     [ -n "$EXPECT" ] || die "SHA256SUMS 中没有 $REL"
-    ACTUAL="$(hash_file "$WORK/$REL")"
-    [ -n "$ACTUAL" ] || die "无法计算 $REL 的 SHA-256"
-    if [ "$ACTUAL" != "$EXPECT" ]; then
-        die "SHA-256 校验失败：$REL
+    for CANDIDATE in $CANDIDATE_BASES; do
+        BASE="$CANDIDATE"
+        if ! fetch_file "$REL" "$OUT"; then
+            warn "下载失败，尝试下一个节点：$BASE/$REL"
+            continue
+        fi
+        ACTUAL="$(hash_file "$OUT")"
+        if [ -n "$ACTUAL" ] && [ "$ACTUAL" = "$EXPECT" ]; then
+            say "校验通过：$REL（$BASE）"
+            return 0
+        fi
+        warn "SHA-256 校验失败，尝试下一个节点：$BASE/$REL
      期望：$EXPECT
-     实际：$ACTUAL"
-    fi
-    say "校验通过：$REL"
+     实际：${ACTUAL:-无法计算}"
+    done
+    return 1
 }
 
 version_is_newer() {
@@ -250,12 +274,25 @@ version_is_newer() {
 }
 
 probe_update_mirrors() {
-    if [ -z "${RM_UPDATE_MIRRORS:-}" ]; then
-        case "$BASE" in
-            https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@latest|https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@latest|https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest|https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@main|https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@main|https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@main) ;;
-            *) return 0 ;;
-        esac
-    fi
+    case "$BASE" in
+        https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@latest|https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@latest|https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest|https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@main|https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@main|https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@main) ;;
+        https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@*|https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@*|https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@*)
+            FIXED_VER="${BASE##*@}"
+            case "$FIXED_VER" in
+                latest|main) ;;
+                *)
+                    CANDIDATE_BASES=""
+                    append_candidate_base "https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@$FIXED_VER"
+                    append_candidate_base "https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@$FIXED_VER"
+                    append_candidate_base "https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@$FIXED_VER"
+                    append_candidate_base "https://raw.githubusercontent.com/Polarisazz/router-monitor/$FIXED_VER"
+                    BASE="https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@$FIXED_VER"
+                    return 0
+                    ;;
+            esac
+            ;;
+        *) [ -n "${RM_UPDATE_MIRRORS:-}" ] || return 0 ;;
+    esac
 
     MIRRORS="${RM_UPDATE_MIRRORS:-https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@latest https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@latest https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest}"
     BEST_VER=""
@@ -275,6 +312,11 @@ probe_update_mirrors() {
     done
 
     if [ -n "$BEST_BASE" ]; then
+        CANDIDATE_BASES=""
+        for MIRROR in $MIRRORS; do
+            append_candidate_base "${MIRROR%@*}@$BEST_VER"
+        done
+        append_candidate_base "https://raw.githubusercontent.com/Polarisazz/router-monitor/$BEST_VER"
         BASE="$BEST_BASE"
         say "更新节点已选定：$BASE（远端版本 $BEST_VER）"
     else
@@ -285,7 +327,10 @@ probe_update_mirrors() {
 say "本机版本：$LOCAL_VER"
 probe_update_mirrors
 say "更新源：$BASE"
-fetch_required "VERSION" "$WORK/VERSION"
+download_plain "VERSION" "$WORK/VERSION" \
+    || die "下载失败：VERSION
+     已尝试：$CANDIDATE_BASES
+     请检查路由器 DNS、ShellCrash 分流或代理节点。"
 REMOTE_VER="$(head -n 1 "$WORK/VERSION" | tr -d '\r\n ')"
 [ -n "$REMOTE_VER" ] || die "远端 VERSION 文件为空"
 say "远端版本：$REMOTE_VER"
@@ -312,16 +357,14 @@ if ! version_is_newer "$REMOTE_VER" "$LOCAL_VER" && [ "$FORCE" != "1" ]; then
 fi
 
 say "下载并校验更新文件..."
-fetch_required "SHA256SUMS" "$WORK/SHA256SUMS"
-fetch_required "router-monitor" "$WORK/router-monitor"
-fetch_required "update.sh" "$WORK/update.sh"
-fetch_required "router-monitor-start.sh" "$WORK/router-monitor-start.sh"
-fetch_required "web/index.html" "$WORK/web/index.html"
-
-verify_required "router-monitor"
-verify_required "update.sh"
-verify_required "router-monitor-start.sh"
-verify_required "web/index.html"
+download_plain "SHA256SUMS" "$WORK/SHA256SUMS" \
+    || die "下载失败：SHA256SUMS
+     已尝试：$CANDIDATE_BASES"
+for REL in router-monitor update.sh router-monitor-start.sh web/index.html; do
+    download_verified "$REL" "$WORK/$REL" \
+        || die "下载或校验失败：$REL
+     已尝试：$CANDIDATE_BASES"
+done
 
 chmod 755 "$WORK/router-monitor"
 NEW_VER="$("$WORK/router-monitor" --version 2>/dev/null | head -n 1 | tr -d '\r\n')"
