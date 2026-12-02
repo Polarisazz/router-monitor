@@ -1,4 +1,4 @@
-# router-monitor v1.5.3（免 Python 静态版）
+# router-monitor v1.5.4（免 Python 静态版）
 
 路由器状态监控面板，直接读取 Linux `/proc`、`/sys`、`iw`、DHCP/ARP 和 conntrack。提供五页签：**概览、网络、设备、历史与告警、运维**。
 
@@ -10,7 +10,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 
 > 预览图使用 `--demo` 演示数据渲染，只用于展示布局；正式启动不会生成演示数据。
 
-## v1.5.0 / v1.5.1 / v1.5.2 / v1.5.3 新增内容
+## v1.5.0 / v1.5.1 / v1.5.2 / v1.5.3 / v1.5.4 新增内容
 
 - 新增 **WAN 质量探测**：TCP 延迟、抖动、丢包、DNS 解析耗时；探测目标和间隔可配置。
 - 新增 **网络页**：WAN 状态、断开原因、协商速率、IPv4、conntrack、全部网卡 RX/TX、包数、错误/丢包、MTU、MAC、桥接关系和链路状态。
@@ -24,6 +24,8 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 - v1.5.2 在版本发现阶段增加 GitHub `tags.atom` / `releases.atom` 兜底；即使 jsDelivr 版本目录和 GitHub raw 都还在缓存旧版本，也能立即发现刚发布的标签并从不可变地址下载。
 - v1.5.3 在运维页加入 **检查更新 / 立即更新** 按钮，更新完成后网页自动刷新，不再需要每次 SSH 手动执行命令。
 - 修复趋势图画布在每次定时刷新后把已放大的像素高度再次乘 DPR、导致内存卡片和图表区域随时间不断变长的问题。
+- v1.5.4 把设备页拆成 **直连局域网设备** 和 **跨网段 / VPN 记录**：只有 ARP/DHCP 能确认的设备才归入直连，只有 conntrack 的私网地址单独展示，不再看起来像未知局域网设备。
+- 设备来源增加 `ARP` / `DHCP` / `conntrack` 标签，并修正 conntrack 只读取最后一个方向导致上传、下载和远端端口不准确的问题。
 - **SWAP 未配置**时显示“未配置（仅用物理内存）”，不再显示空白进度条。
 - 存储列表固定 **`/tmp` 在 `/mnt` 上方，并将 `/mnt` 置底**。
 - 大屏布局铺满可用宽度；首行 CPU、内存、系统信息等宽等高，移动端表格只在自身容器内横向滚动。
@@ -102,30 +104,32 @@ http://192.168.31.1:8091/
 
 路由器只读取 `VERSION`、`SHA256SUMS`、二进制、网页和脚本，不需要在路由器里保存 GitHub 密码或 Token，也不需要 Python。更新只需要 `curl`（或可用的 `wget`）和一个 SHA-256 工具。
 
-### 从 v1.5.2 升级到 v1.5.3
+### 升级到 v1.5.4
 
-如果当前是 v1.5.2，在路由器 SSH 里执行一次：
+如果当前已经通过网页安装了 v1.5.3，打开“运维”页，依次点击“检查更新”和“立即更新”即可。
+
+如果当前仍是 v1.5.2，在路由器 SSH 里执行一次：
 
 ```sh
 sh /data/router-monitor-start.sh update
 ```
 
-v1.5.2 更新器已经包含 GitHub Atom 版本兜底，应能直接发现 `v1.5.3`。如果网络节点缓存了旧版本，再使用固定标签：
+v1.5.2 更新器已经包含 GitHub Atom 版本兜底，应能直接发现 `v1.5.4`。如果网络节点缓存了旧版本，再使用固定标签：
 
 ```sh
 curl -fsSL -o /tmp/router-monitor-update.sh \
-  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.3/update.sh
+  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.4/update.sh
 sh /tmp/router-monitor-update.sh \
-  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.3
+  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.4
 ```
 
-这条命令会把本机升级到 v1.5.3，同时安装新的启动器、更新器和网页。升级后打开“运维”页即可使用网页按钮：
+这条命令会把本机升级到 v1.5.4，同时安装新的启动器、更新器和网页。升级后打开“运维”页即可使用网页按钮：
 
 1. 点击“检查更新”确认远端版本。
 2. 点击“立即更新”下载、校验并自动重启服务。
 3. 更新成功后页面会自动刷新；失败时会自动回滚并显示原因。
 
-如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.5.3` 改成 `@latest`。
+如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.5.4` 改成 `@latest`。
 
 ### 检查更新
 
@@ -161,7 +165,7 @@ sh /data/router-monitor/update.sh --list-backups
 sh /data/router-monitor/update.sh --rollback
 
 # 回滚到指定备份
-sh /data/router-monitor/update.sh --rollback --backup 20261203-001234-1.5.2-to-1.5.3
+sh /data/router-monitor/update.sh --rollback --backup 20261203-012345-1.5.3-to-1.5.4
 ```
 
 ### 更新流程
@@ -195,10 +199,12 @@ sh /data/router-monitor/update.sh --rollback --backup 20261203-001234-1.5.2-to-1
 
 ### 设备
 
-- 局域网设备列表来自 DHCP 租约、ARP 表和 conntrack。
+- **直连局域网设备**：ARP 或 DHCP 能确认的本机二层网络设备。
+- **跨网段 / VPN 记录**：只出现在 conntrack 中的私网地址，可能是旁路由、VPN、容器、虚拟机或其它私网；通常没有 MAC 和主机名。
+- 每行显示 `ARP`、`DHCP`、`conntrack` 数据来源标签。
 - 显示连接数、端口数、近似下载/上传/总流量、最近活跃时间。
 - 连接数异常或远端端口过多时标记“疑似扫描”，并给出提示。
-- 流量是 conntrack 表中当前记录的近似值，未开启每设备流量统计时会低于真实累计值。
+- 流量会分别累计 conntrack 原始方向和回包方向；仍未开启内核每设备统计时，数值可能低于真实累计值。
 
 ### 历史与告警
 

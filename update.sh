@@ -5,7 +5,7 @@
 #   sh /data/router-monitor/update.sh --check
 #   sh /data/router-monitor/update.sh --list-backups
 #   sh /data/router-monitor/update.sh --rollback
-#   sh /data/router-monitor/update.sh --rollback --backup 20261203-001234-1.5.2-to-1.5.3
+#   sh /data/router-monitor/update.sh --rollback --backup 20261203-012345-1.5.3-to-1.5.4
 #
 # 更新源目录必须包含：
 #   VERSION

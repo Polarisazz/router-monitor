@@ -248,6 +248,19 @@ td.wrap{white-space:normal;min-width:150px;max-width:340px;overflow-wrap:anywher
 .signal i{width:7px;height:7px;border-radius:50%;background:var(--green)}
 .signal.medium i{background:var(--amber)}.signal.weak i{background:var(--red)}
 .scan-hint{display:flex;align-items:flex-start;gap:9px;padding:10px 12px;border-radius:10px;border:1px solid rgba(248,113,113,.3);background:rgba(248,113,113,.08);color:var(--red);font-size:12px;line-height:1.6;margin-bottom:12px}
+.device-group{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.device-group:first-of-type{margin-top:13px;padding-top:0;border-top:0}
+.device-group-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:9px}
+.device-group-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.device-group-title b{font-size:12.5px}
+.device-group-title .tiny{line-height:1.55}
+.device-dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(52,211,153,.09);flex:0 0 auto}
+.device-group.routed .device-dot{background:var(--amber);box-shadow:0 0 0 3px rgba(251,191,36,.09)}
+.source-badges{display:flex;align-items:center;gap:4px;flex-wrap:nowrap}
+.source-badge{display:inline-flex;padding:2px 6px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--dim);font-size:9.5px;line-height:1.45}
+.source-badge.arp{color:var(--green);border-color:rgba(52,211,153,.25);background:rgba(52,211,153,.07)}
+.source-badge.dhcp{color:var(--blue);border-color:rgba(56,189,248,.25);background:rgba(56,189,248,.07)}
+.source-badge.conntrack{color:var(--amber);border-color:rgba(251,191,36,.25);background:rgba(251,191,36,.07)}
 .info-box{display:flex;align-items:flex-start;gap:9px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(56,189,248,.055);color:var(--dim);font-size:11.5px;line-height:1.65}
 .info-box b{color:var(--txt)}
 .stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
@@ -546,25 +559,43 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
       <div class="grid">
         <section class="card span-12">
           <div class="chead">
-            <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.8"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>局域网设备</div>
+            <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.8"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>设备与跨网段连接</div>
             <div class="cmeta" id="devicesUpdated">-</div>
           </div>
           <div class="scan-hint" id="scanHint" hidden></div>
           <div class="stat-grid" style="margin-bottom:13px">
-            <div class="stat"><div class="k">活跃设备</div><div class="v" id="devCount">0</div><div class="tiny dim2">ARP + DHCP + conntrack</div></div>
-            <div class="stat"><div class="k">当前连接</div><div class="v" id="devConnections">0</div><div class="tiny dim2">累计去重连接</div></div>
-            <div class="stat"><div class="k">最活跃设备</div><div class="v" id="devTopName">—</div><div class="tiny dim2" id="devTopIP">—</div></div>
-            <div class="stat"><div class="k">最高近似流量</div><div class="v" id="devTopTraffic">—</div><div class="tiny dim2">conntrack 字节计数</div></div>
+            <div class="stat"><div class="k">直连设备</div><div class="v" id="devCount">0</div><div class="tiny dim2">ARP / DHCP 可确认</div></div>
+            <div class="stat"><div class="k">跨网段记录</div><div class="v" id="devRoutedCount">0</div><div class="tiny dim2">仅 conntrack 出现</div></div>
+            <div class="stat"><div class="k">当前连接</div><div class="v" id="devConnections">0</div><div class="tiny dim2">全部设备 / 记录</div></div>
+            <div class="stat"><div class="k">最高近似流量</div><div class="v" id="devTopTraffic">—</div><div class="tiny dim2" id="devTopPeer">—</div></div>
           </div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>IP</th><th>主机名</th><th>MAC</th><th class="num">连接数</th><th class="num">远端端口</th><th class="num">下载</th><th class="num">上传</th><th class="num">近似总量</th><th>最近活跃</th><th>状态</th></tr></thead>
-              <tbody id="devicesBody"></tbody>
-            </table>
+          <div class="device-group">
+            <div class="device-group-head">
+              <div class="device-group-title"><span class="device-dot"></span><b>直连局域网设备</b><span class="tiny dim2">ARP 或 DHCP 可确认，位于本机二层网络</span></div>
+              <span class="badge ok" id="devLanBadge">0 台</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>IP</th><th>主机名</th><th>MAC</th><th>来源</th><th class="num">连接数</th><th class="num">远端端口</th><th class="num">下载</th><th class="num">上传</th><th class="num">近似总量</th><th>最近活跃</th><th>状态</th></tr></thead>
+                <tbody id="devicesBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="device-group routed">
+            <div class="device-group-head">
+              <div class="device-group-title"><span class="device-dot"></span><b>跨网段 / VPN 记录</b><span class="tiny dim2">没有 ARP/DHCP 证据，可能是旁路由、VPN、容器或其它私网</span></div>
+              <span class="badge warning" id="devRoutedBadge">0 条</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>IP</th><th>主机名</th><th>MAC</th><th>来源</th><th class="num">连接数</th><th class="num">远端端口</th><th class="num">下载</th><th class="num">上传</th><th class="num">近似总量</th><th>最近活跃</th><th>状态</th></tr></thead>
+                <tbody id="routedDevicesBody"></tbody>
+              </table>
+            </div>
           </div>
           <div class="net-more" id="devicesError"></div>
           <div class="table-note">
-            设备列表来自 DHCP 租约、ARP 表和 conntrack。流量为当前 conntrack 表中记录的累计字节，未开启每设备流量统计时会低于真实值；连接数异常或远端端口过多会标记为“疑似扫描”。
+            “直连局域网”由 DHCP 租约或 ARP 表确认；“跨网段 / VPN”只出现在 conntrack 中，因此通常没有 MAC 和主机名，并不代表设备异常。流量为当前 conntrack 表中两个方向的累计字节，未开启每设备流量统计时仍可能低于真实值。
           </div>
         </section>
       </div>
@@ -690,7 +721,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
     </section>
   </main>
 
-  <footer>router-monitor v<span id="ver">1.5.3</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
+  <footer>router-monitor v<span id="ver">1.5.4</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -974,7 +1005,7 @@ function fmtCompact(v){
 /* ---------- 概览 ---------- */
 function renderOverview(d){
   const sys=d.system||{},cpu=d.cpu||{},mem=d.memory||{},net=d.network||{},q=d.quality||{};
-  $("ver").textContent=d.version||"1.5.3";
+  $("ver").textContent=d.version||"1.5.4";
   $("hostname").textContent=sys.hostname||"路由器";
   $("model").textContent=[sys.model,"内核 "+sys.kernel,sys.arch].filter(Boolean).join(" · ")||"—";
   $("kernel").textContent=sys.kernel||"—";
@@ -1225,34 +1256,55 @@ function renderNetworkPage(d){
 }
 
 /* ---------- 设备页 ---------- */
+function deviceScope(x){
+  return x.scope==="routed"?"routed":"lan";
+}
+function renderDeviceSources(x){
+  const labels={arp:"ARP",dhcp:"DHCP",conntrack:"conntrack"};
+  const sources=Array.isArray(x.sources)?x.sources:[];
+  if(!sources.length) return '<span class="muted">—</span>';
+  return '<span class="source-badges">'+sources.map(source=>{
+    const key=labels[source]?source:"";
+    return '<span class="source-badge '+(key||"")+'">'+esc(labels[source]||source)+'</span>';
+  }).join("")+'</span>';
+}
+function renderDeviceRows(tbody,list,emptyText,routed){
+  tbody.innerHTML="";
+  if(!list.length){
+    tbody.innerHTML='<tr><td colspan="11" class="empty">'+esc(emptyText)+'</td></tr>';
+    return;
+  }
+  list.forEach(x=>{
+    const tr=document.createElement("tr");
+    const status=x.scan_suspect?'<span class="badge critical">疑似扫描</span>'
+      :(routed?'<span class="badge info">跨网段</span>':'<span class="badge ok">正常</span>');
+    tr.innerHTML='<td class="pname">'+esc(x.ip||"—")+'</td><td>'+esc(x.hostname||"—")+'</td>'
+      +'<td class="pid">'+esc(x.mac||"—")+'</td><td>'+renderDeviceSources(x)+'</td>'
+      +'<td class="num">'+num(x.connections)+'</td><td class="num">'+num(x.ports)+'</td>'
+      +'<td class="num">'+fmtBytes(x.download)+'</td><td class="num">'+fmtBytes(x.upload)+'</td>'
+      +'<td class="num">'+fmtBytes(x.total)+'</td><td>'+fmtShortTime(x.last_seen)+'</td><td>'+status+'</td>';
+    tbody.appendChild(tr);
+  });
+}
 function renderDevices(d){
   const dev=d.devices||{};
   const list=dev.devices||[];
+  const lan=list.filter(x=>deviceScope(x)==="lan");
+  const routed=list.filter(x=>deviceScope(x)==="routed");
   $("devicesUpdated").textContent=dev.updated_at?("刷新于 "+fmtTime(dev.updated_at)):"等待采集";
-  $("devCount").textContent=list.length;
+  $("devCount").textContent=lan.length;
+  $("devRoutedCount").textContent=routed.length;
   const conns=list.reduce((sum,x)=>sum+num(x.connections),0);
   $("devConnections").textContent=fmtCount(conns);
   const top=list[0]||null;
-  $("devTopName").textContent=top?(top.hostname||top.ip||"—"):"—";
-  $("devTopIP").textContent=top?(top.ip||"—"):"—";
   $("devTopTraffic").textContent=top?fmtBytes(top.total):"—";
+  $("devTopPeer").textContent=top?((deviceScope(top)==="routed"?"跨网段 · ":"")+(top.hostname||top.ip||"—")+(top.hostname?" · "+top.ip:"")):"—";
+  $("devLanBadge").textContent=lan.length+" 台";
+  $("devRoutedBadge").textContent=routed.length+" 条";
   const hint=$("scanHint");
   if(dev.scan_hint){ hint.hidden=false; hint.innerHTML='<b>疑似扫描：</b>'+esc(dev.scan_hint); }else{ hint.hidden=true; hint.innerHTML=""; }
-  const tb=$("devicesBody"); tb.innerHTML="";
-  if(!list.length){
-    tb.innerHTML='<tr><td colspan="10" class="empty">未发现局域网设备数据</td></tr>';
-  }else{
-    list.forEach(x=>{
-      const tr=document.createElement("tr");
-      const status=x.scan_suspect?'<span class="badge critical">疑似扫描</span>':'<span class="badge ok">正常</span>';
-      tr.innerHTML='<td class="pname">'+esc(x.ip||"—")+'</td><td>'+esc(x.hostname||"—")+'</td>'
-        +'<td class="pid">'+esc(x.mac||"—")+'</td><td class="num">'+num(x.connections)+'</td>'
-        +'<td class="num">'+num(x.ports)+'</td><td class="num">'+fmtBytes(x.download)+'</td>'
-        +'<td class="num">'+fmtBytes(x.upload)+'</td><td class="num">'+fmtBytes(x.total)+'</td>'
-        +'<td>'+fmtShortTime(x.last_seen)+'</td><td>'+status+'</td>';
-      tb.appendChild(tr);
-    });
-  }
+  renderDeviceRows($("devicesBody"),lan,"未发现可确认的直连局域网设备",false);
+  renderDeviceRows($("routedDevicesBody"),routed,"未发现跨网段 / VPN 的 conntrack 记录",true);
   $("devicesError").textContent=dev.error?("采集提示："+dev.error):(dev.available?"":"采集功能不可用");
 }
 
