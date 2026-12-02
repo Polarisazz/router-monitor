@@ -5,7 +5,7 @@
 #   sh /data/router-monitor/update.sh --check
 #   sh /data/router-monitor/update.sh --list-backups
 #   sh /data/router-monitor/update.sh --rollback
-#   sh /data/router-monitor/update.sh --rollback --backup 20261202-120000-1.4.7-to-1.5.0
+#   sh /data/router-monitor/update.sh --rollback --backup 20261202-120000-1.4.7-to-1.5.1
 #
 # 更新源目录必须包含：
 #   VERSION
@@ -345,6 +345,19 @@ version_is_newer() {
     '
 }
 
+discover_latest_version() {
+    STAMP="$(date +%s 2>/dev/null || echo 0)"
+    JSON="$(http_get "https://data.jsdelivr.com/v1/package/gh/Polarisazz/router-monitor?rm=$STAMP")"
+    [ -n "$JSON" ] || return 1
+    VERSION="$(printf '%s' "$JSON" | tr -d '\r\n' \
+        | sed -n 's/.*"versions"[[:space:]]*:[[:space:]]*\[[[:space:]]*"\([^"]*\)".*/\1/p' \
+        | head -n 1)"
+    case "$VERSION" in
+        ''|*[!0-9A-Za-z._-]*) return 1 ;;
+    esac
+    printf '%s' "$VERSION"
+}
+
 probe_update_mirrors() {
     case "$BASE" in
         https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@latest|https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@latest|https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest|https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@main|https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@main|https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@main) ;;
@@ -370,6 +383,17 @@ probe_update_mirrors() {
     BEST_VER=""
     BEST_BASE=""
     STAMP="$(date +%s 2>/dev/null || echo 0)"
+
+    # @latest 在 jsDelivr 上可能长时间命中旧缓存。先查 jsDelivr 的
+    # 版本目录；它只用于发现版本，实际文件仍从不可变的 @<版本号> 下载。
+    if [ -z "${RM_UPDATE_MIRRORS:-}" ]; then
+        DISCOVERED_VER="$(discover_latest_version || true)"
+        if [ -n "$DISCOVERED_VER" ]; then
+            BEST_VER="$DISCOVERED_VER"
+            BEST_BASE="https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@$DISCOVERED_VER"
+        fi
+    fi
+
     for MIRROR in $MIRRORS; do
         MIRROR="${MIRROR%/}"
         MIRROR_VER="$(http_get "$MIRROR/VERSION?rm=$STAMP" | head -n 1 | tr -d ' \t\r\n')"
@@ -382,6 +406,20 @@ probe_update_mirrors() {
             BEST_BASE="${MIRROR%@*}@$MIRROR_VER"
         fi
     done
+
+    if [ -z "${RM_UPDATE_MIRRORS:-}" ]; then
+        RAW_VER="$(http_get "https://raw.githubusercontent.com/Polarisazz/router-monitor/main/VERSION?rm=$STAMP" \
+            | head -n 1 | tr -d ' \t\r\n')"
+        case "$RAW_VER" in
+            ''|*[!0-9A-Za-z._-]*) : ;;
+            *)
+                if [ -z "$BEST_VER" ] || version_is_newer "$RAW_VER" "$BEST_VER"; then
+                    BEST_VER="$RAW_VER"
+                    BEST_BASE="https://raw.githubusercontent.com/Polarisazz/router-monitor/main"
+                fi
+                ;;
+        esac
+    fi
 
     if [ -n "$BEST_BASE" ]; then
         CANDIDATE_BASES=""
