@@ -5,7 +5,7 @@
 #   sh /data/router-monitor/update.sh --check
 #   sh /data/router-monitor/update.sh --list-backups
 #   sh /data/router-monitor/update.sh --rollback
-#   sh /data/router-monitor/update.sh --rollback --backup 20261203-012345-1.5.3-to-1.5.4
+#   sh /data/router-monitor/update.sh --rollback --backup 20261203-012345-1.5.4-to-1.5.5
 #
 # 更新源目录必须包含：
 #   VERSION
@@ -48,6 +48,7 @@ FORCE=0
 WORK=""
 HASH_MODE=""
 PERSIST_BACKUP=""
+PERSIST_BACKUP_EPHEMERAL=0
 SERVICE_STOPPED=0
 HEALTH_PORT=""
 
@@ -486,9 +487,91 @@ copy_current_to() {
     return 0
 }
 
+free_space_kb() {
+    FREE_KB_VALUE="$(df -Pk "$1" 2>/dev/null | awk 'NR==2 {print $4; exit}')"
+    if [ -z "$FREE_KB_VALUE" ]; then
+        FREE_KB_VALUE="$(df -k "$1" 2>/dev/null | awk 'NR==2 {print $4; exit}')"
+    fi
+    printf '%s' "$FREE_KB_VALUE"
+}
+
+backup_size_kb() {
+    TOTAL_BYTES=0
+    for FILE in "$BIN" "$DEST/web/index.html" "$DEST/update.sh" "$START" "$VERSION_FILE"; do
+        [ -f "$FILE" ] || continue
+        SIZE="$(wc -c < "$FILE" 2>/dev/null | tr -d ' ')"
+        case "$SIZE" in
+            ''|*[!0-9]*) continue ;;
+        esac
+        TOTAL_BYTES=$((TOTAL_BYTES + SIZE))
+    done
+    echo $((TOTAL_BYTES / 1024 + 512))
+}
+
+prepare_backup_space() {
+    NEED_KB="$(backup_size_kb)"
+    FREE_KB="$(free_space_kb "$DEST")"
+    case "$NEED_KB" in ''|*[!0-9]*) return 0 ;; esac
+    case "$FREE_KB" in ''|*[!0-9]*) return 0 ;; esac
+    [ "$FREE_KB" -ge "$NEED_KB" ] && return 0
+
+    for NAME in $(list_backup_names); do
+        [ "$FREE_KB" -ge "$NEED_KB" ] && break
+        warn "空间不足（剩余 ${FREE_KB} KB，需要约 ${NEED_KB} KB），删除旧备份：$NAME"
+        rm -rf "$BACKUP_ROOT/$NAME" 2>/dev/null || return 1
+        FREE_KB="$(free_space_kb "$DEST")"
+        case "$FREE_KB" in ''|*[!0-9]*) FREE_KB=0 ;; esac
+    done
+    [ "$FREE_KB" -ge "$NEED_KB" ] && return 0
+    warn "持久化备份空间仍不足（需要约 ${NEED_KB} KB，剩余 ${FREE_KB} KB），改用 /tmp 临时回滚备份。"
+    return 2
+}
+
+backup_to() {
+    TARGET="$1"
+    NOTE="${2:-更新前自动备份}"
+    rm -rf "$TARGET" 2>/dev/null || true
+    mkdir "$TARGET" || return 1
+    mkdir "$TARGET/web" || return 1
+    chmod 700 "$TARGET" 2>/dev/null || true
+    if ! copy_current_to "$TARGET"; then
+        rm -rf "$TARGET" 2>/dev/null || true
+        return 1
+    fi
+    for REL in router-monitor web/index.html update.sh router-monitor-start.sh VERSION; do
+        if [ ! -f "$TARGET/$REL" ]; then
+            warn "当前版本缺少 $DEST/$REL，无法创建完整回滚备份"
+            rm -rf "$TARGET" 2>/dev/null || true
+            return 1
+        fi
+    done
+    NOW="$(date +%s 2>/dev/null || echo 0)"
+    cat > "$TARGET/manifest.json" <<EOF
+{"time":$NOW,"from":"$LOCAL_VER","to":"$REMOTE_VER","note":"$NOTE"}
+EOF
+    chmod 600 "$TARGET/manifest.json" 2>/dev/null || true
+    sync 2>/dev/null || true
+    return 0
+}
+
 backup_current() {
     [ -d "$BACKUP_ROOT" ] || mkdir -p "$BACKUP_ROOT" || return 1
     chmod 700 "$BACKUP_ROOT" 2>/dev/null || true
+
+    prepare_backup_space
+    SPACE_STATUS=$?
+    if [ "$SPACE_STATUS" = "2" ]; then
+        TARGET="/tmp/router-monitor-backup.$$"
+        if backup_to "$TARGET" "更新前临时备份（/data 空间不足）"; then
+            PERSIST_BACKUP="$TARGET"
+            PERSIST_BACKUP_EPHEMERAL=1
+            warn "临时回滚备份：$TARGET（路由器重启后会丢失）"
+            return 0
+        fi
+        return 1
+    fi
+    [ "$SPACE_STATUS" = "0" ] || return 1
+
     STAMP="$(date +%Y%m%d-%H%M%S 2>/dev/null || date +%s 2>/dev/null || echo 0)"
     case "$STAMP" in
         ''|*[!0-9A-Za-z-]*) STAMP="$(date +%s 2>/dev/null || echo 0)" ;;
@@ -501,25 +584,7 @@ backup_current() {
         N=$((N + 1))
     done
     TARGET="$BACKUP_ROOT/$NAME"
-    mkdir -p "$TARGET/web" || return 1
-    chmod 700 "$TARGET" 2>/dev/null || true
-    if ! copy_current_to "$TARGET"; then
-        rm -rf "$TARGET" 2>/dev/null || true
-        return 1
-    fi
-    for REL in router-monitor web/index.html update.sh router-monitor-start.sh VERSION; do
-        if [ ! -f "$TARGET/$REL" ]; then
-            warn "当前版本缺少 $DEST/$REL，无法创建完整持久化备份"
-            rm -rf "$TARGET" 2>/dev/null || true
-            return 1
-        fi
-    done
-    NOW="$(date +%s 2>/dev/null || echo 0)"
-    cat > "$TARGET/manifest.json" <<EOF
-{"time":$NOW,"from":"$LOCAL_VER","to":"$REMOTE_VER","note":"更新前自动备份"}
-EOF
-    chmod 600 "$TARGET/manifest.json" 2>/dev/null || true
-    sync 2>/dev/null || true
+    backup_to "$TARGET" || return 1
     PERSIST_BACKUP="$TARGET"
     return 0
 }
@@ -529,7 +594,7 @@ prune_backups() {
     COUNT=0
     for NAME in $(list_backup_names); do
         COUNT=$((COUNT + 1))
-        [ "$COUNT" -le 2 ] && continue
+        [ "$COUNT" -le 1 ] && continue
         rm -rf "$BACKUP_ROOT/$NAME" 2>/dev/null || true
     done
 }
@@ -623,7 +688,12 @@ auto_rollback() {
         append_history "$LOCAL_VER" "$REMOTE_VER" "failed" "自动回滚：$REASON" || true
         prune_backups
         say "已恢复到 $LOCAL_VER，服务健康检查通过。"
-        say "更新未完成；备份位置：$PERSIST_BACKUP"
+        if [ "$PERSIST_BACKUP_EPHEMERAL" = "1" ]; then
+            rm -rf "$PERSIST_BACKUP" 2>/dev/null || true
+            say "更新未完成；已从临时备份回滚。"
+        else
+            say "更新未完成；备份位置：$PERSIST_BACKUP"
+        fi
         exit 1
     fi
 
@@ -776,8 +846,8 @@ sh -n "$WORK/router-monitor-start.sh" 2>/dev/null \
     || die "下载的 router-monitor-start.sh 语法校验失败"
 say "新版本自检通过。"
 
-say "创建持久化回滚备份..."
-backup_current || die "无法创建持久化备份，未改动正在运行的版本"
+say "创建回滚备份..."
+backup_current || die "无法创建回滚备份，未改动正在运行的版本"
 say "备份已保存：$PERSIST_BACKUP"
 
 say "停止当前服务..."
@@ -789,6 +859,9 @@ install_components "$WORK" || auto_rollback "写入新版本文件失败"
 say "启动新版本..."
 start_and_check || auto_rollback "新版本启动或健康检查失败"
 
+if [ "$PERSIST_BACKUP_EPHEMERAL" = "1" ] && [ -n "$PERSIST_BACKUP" ]; then
+    rm -rf "$PERSIST_BACKUP" 2>/dev/null || true
+fi
 append_history "$LOCAL_VER" "$REMOTE_VER" "success" "更新成功" || true
 prune_backups
 
@@ -798,6 +871,10 @@ fi
 
 say "更新完成：$LOCAL_VER -> $REMOTE_VER"
 say "健康检查通过：http://127.0.0.1:$HEALTH_PORT/api/health"
-say "回滚备份：$PERSIST_BACKUP"
+if [ "$PERSIST_BACKUP_EPHEMERAL" = "1" ]; then
+    say "提示：/data 空间不足，本次未保留持久化回滚备份。"
+else
+    say "回滚备份：$PERSIST_BACKUP"
+fi
 say "手动回滚：sh $DEST/update.sh --rollback"
 say "浏览器刷新 http://<路由器IP>:$HEALTH_PORT/ 即可。"

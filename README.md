@@ -1,4 +1,4 @@
-# router-monitor v1.5.4（免 Python 静态版）
+# router-monitor v1.5.5（免 Python 静态版）
 
 路由器状态监控面板，直接读取 Linux `/proc`、`/sys`、`iw`、DHCP/ARP 和 conntrack。提供五页签：**概览、网络、设备、历史与告警、运维**。
 
@@ -10,7 +10,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 
 > 预览图使用 `--demo` 演示数据渲染，只用于展示布局；正式启动不会生成演示数据。
 
-## v1.5.0 / v1.5.1 / v1.5.2 / v1.5.3 / v1.5.4 新增内容
+## v1.5.0 / v1.5.1 / v1.5.2 / v1.5.3 / v1.5.4 / v1.5.5 新增内容
 
 - 新增 **WAN 质量探测**：TCP 延迟、抖动、丢包、DNS 解析耗时；探测目标和间隔可配置。
 - 新增 **网络页**：WAN 状态、断开原因、协商速率、IPv4、conntrack、全部网卡 RX/TX、包数、错误/丢包、MTU、MAC、桥接关系和链路状态。
@@ -26,6 +26,8 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 - 修复趋势图画布在每次定时刷新后把已放大的像素高度再次乘 DPR、导致内存卡片和图表区域随时间不断变长的问题。
 - v1.5.4 把设备页拆成 **直连局域网设备** 和 **跨网段 / VPN 记录**：只有 ARP/DHCP 能确认的设备才归入直连，只有 conntrack 的私网地址单独展示，不再看起来像未知局域网设备。
 - 设备来源增加 `ARP` / `DHCP` / `conntrack` 标签，并修正 conntrack 只读取最后一个方向导致上传、下载和远端端口不准确的问题。
+- v1.5.5 修复 `/data` 空间较小时更新器在“创建持久化回滚备份”阶段中止的问题：会先删除旧备份腾出空间；仍然不足时改用 `/tmp` 临时备份完成本次升级和自动回滚。
+- 运维页现在直接显示更新器日志；关闭网页不会终止后台更新，但需要重新打开页面确认结果。
 - **SWAP 未配置**时显示“未配置（仅用物理内存）”，不再显示空白进度条。
 - 存储列表固定 **`/tmp` 在 `/mnt` 上方，并将 `/mnt` 置底**。
 - 大屏布局铺满可用宽度；首行 CPU、内存、系统信息等宽等高，移动端表格只在自身容器内横向滚动。
@@ -104,32 +106,28 @@ http://192.168.31.1:8091/
 
 路由器只读取 `VERSION`、`SHA256SUMS`、二进制、网页和脚本，不需要在路由器里保存 GitHub 密码或 Token，也不需要 Python。更新只需要 `curl`（或可用的 `wget`）和一个 SHA-256 工具。
 
-### 升级到 v1.5.4
+### 升级到 v1.5.5
 
-如果当前已经通过网页安装了 v1.5.3，打开“运维”页，依次点击“检查更新”和“立即更新”即可。
+如果当前的 `/data` 空间充足，打开“运维”页，依次点击“检查更新”和“立即更新”即可。
 
-如果当前仍是 v1.5.2，在路由器 SSH 里执行一次：
-
-```sh
-sh /data/router-monitor-start.sh update
-```
-
-v1.5.2 更新器已经包含 GitHub Atom 版本兜底，应能直接发现 `v1.5.4`。如果网络节点缓存了旧版本，再使用固定标签：
+如果当前是 v1.5.3 或更早版本，并且日志提示“无法创建持久化备份”，用下面的命令执行一次新版更新器。它会自动清理不需要的旧备份，空间仍不足时使用 `/tmp` 临时备份：
 
 ```sh
 curl -fsSL -o /tmp/router-monitor-update.sh \
-  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.4/update.sh
-sh /tmp/router-monitor-update.sh \
-  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.4
+  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.5/update.sh
+ROUTER_MONITOR_DIR=/data/router-monitor \
+ROUTER_MONITOR_START=/data/router-monitor-start.sh \
+  sh /tmp/router-monitor-update.sh \
+  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.5
 ```
 
-这条命令会把本机升级到 v1.5.4，同时安装新的启动器、更新器和网页。升级后打开“运维”页即可使用网页按钮：
+这条命令会把本机升级到 v1.5.5，同时安装新的启动器、更新器和网页。升级后打开“运维”页即可使用网页按钮：
 
 1. 点击“检查更新”确认远端版本。
 2. 点击“立即更新”下载、校验并自动重启服务。
 3. 更新成功后页面会自动刷新；失败时会自动回滚并显示原因。
 
-如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.5.4` 改成 `@latest`。
+如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.5.5` 改成 `@latest`。
 
 ### 检查更新
 
@@ -165,7 +163,7 @@ sh /data/router-monitor/update.sh --list-backups
 sh /data/router-monitor/update.sh --rollback
 
 # 回滚到指定备份
-sh /data/router-monitor/update.sh --rollback --backup 20261203-012345-1.5.3-to-1.5.4
+sh /data/router-monitor/update.sh --rollback --backup 20261203-012345-1.5.4-to-1.5.5
 ```
 
 ### 更新流程
@@ -174,11 +172,11 @@ sh /data/router-monitor/update.sh --rollback --backup 20261203-012345-1.5.3-to-1
 2. 下载 `SHA256SUMS`，把二进制、网页和脚本下载到 `/tmp`。
 3. 逐文件校验 SHA-256；任何一项失败都不会改动正在运行的版本。
 4. 用新二进制执行 `--version` 和 `--check`，校验下载的脚本语法。
-5. 把当前二进制、`web/index.html`、`update.sh`、启动器、`VERSION` 持久化备份到 `$DEST/backups/`。
+5. 把当前二进制、`web/index.html`、`update.sh`、启动器、`VERSION` 备份到 `$DEST/backups/`；空间不足时先删除旧备份。
 6. 停止服务，替换文件并启动。
 7. 请求本机 `/api/health`；启动或健康检查失败时自动恢复备份。
 
-备份目录只保留最近两份，避免占满 `/data`。每次成功更新、自动回滚和手动回滚都会写入 `update-history.jsonl`，最多保留 200 行。更新不会覆盖 `config.json`、口令、日志、历史数据或 `update.conf`。
+备份目录默认只保留最近一份；若 `/data` 仍放不下备份，会改用 `/tmp` 临时备份完成更新和自动回滚，并在成功后提示没有保留持久化备份。每次成功更新、自动回滚和手动回滚都会写入 `update-history.jsonl`，最多保留 200 行。更新不会覆盖 `config.json`、口令、日志、历史数据或 `update.conf`。
 
 ## 页面功能
 
@@ -379,7 +377,7 @@ sh /data/router-monitor/uninstall.sh --purge
 ## 验证范围
 
 - 已通过 Go 单元测试和 HTTP 接口测试：配置校验、口令、401/HEAD/405、安全响应头、告警恢复、历史聚合、WAN/网卡解析、空日志和备份名校验。
-- 已用本地 HTTP 镜像模拟 GitHub 更新，覆盖：正常升级、手动回滚、指定备份回滚、坏 SHA-256 中止且不落地、健康检查失败自动回滚、备份轮换只保留两份。
+- 已用本地 HTTP 镜像模拟 GitHub 更新，覆盖：正常升级、手动回滚、指定备份回滚、坏 SHA-256 中止且不落地、健康检查失败自动回滚、备份轮换只保留一份。
 - 已交叉编译并校验产物为静态 ELF64 AArch64。
 - 当前环境没有路由器 SSH 凭据，因此尚未在你的 RC06 实机上执行安装和 `/proc` 数据验证；实机温度传感器名称和 Wi-Fi 驱动可用性以路由器输出为准。
 
