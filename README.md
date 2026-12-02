@@ -102,15 +102,18 @@ http://192.168.31.1:8091/
 
 ```sh
 wget -qO /tmp/router-monitor-update.sh \
-  https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@v1.4.3/update.sh
-sh /tmp/router-monitor-update.sh
+  https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.3/update.sh
+sh /tmp/router-monitor-update.sh \
+  --base https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.3
 ```
 
 如果固件没有 `wget`，把第一行换成：
 
 ```sh
 curl -fsSL -o /tmp/router-monitor-update.sh \
-  https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@v1.4.3/update.sh
+  https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.3/update.sh
+sh /tmp/router-monitor-update.sh \
+  --base https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.3
 ```
 
 这条命令会直接把 v1.2.0 升到最新版（当前 v1.4.3），安装新的启动器和更新器，之后就可以只用 `sh /data/router-monitor-start.sh update`。
