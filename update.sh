@@ -25,7 +25,7 @@ DEST="${ROUTER_MONITOR_DIR:-/data/router-monitor}"
 START="${ROUTER_MONITOR_START:-/data/router-monitor-start.sh}"
 BIN="$DEST/router-monitor"
 CONF="$DEST/update.conf"
-DEFAULT_UPDATE_BASE="https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@main"
+DEFAULT_UPDATE_BASE="https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@main"
 LOCAL_VER=""
 REMOTE_VER=""
 BASE=""
@@ -39,6 +39,21 @@ INSTALL_STARTED=0
 say() { echo "[router-monitor] $*"; }
 warn() { echo "[router-monitor] 警告：$*" >&2; }
 die() { echo "[router-monitor][错误] $*" >&2; exit 1; }
+
+migrate_update_conf() {
+    [ -f "$CONF" ] || return 0
+    grep -q '^UPDATE_BASE="https://gcore\.jsdelivr\.net/gh/Polarisazz/router-monitor@main"' "$CONF" 2>/dev/null || return 0
+    TMP="$CONF.migrate.$$"
+    if sed 's#https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@main#https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@main#' \
+        "$CONF" >"$TMP" 2>/dev/null \
+        && chmod 600 "$TMP" 2>/dev/null \
+        && mv -f "$TMP" "$CONF" 2>/dev/null; then
+        say "旧 gcore 更新源已切换到 cdn.jsdelivr.net。"
+    else
+        rm -f "$TMP" 2>/dev/null || true
+        warn "无法自动迁移 $CONF，请把 UPDATE_BASE 改为 $DEFAULT_UPDATE_BASE"
+    fi
+}
 
 usage() {
     cat <<EOF
@@ -77,6 +92,8 @@ fi
 [ -d "$DEST" ] || die "找不到安装目录 $DEST"
 [ -x "$BIN" ] || die "找不到可执行文件 $BIN"
 [ -f "$DEST/config.json" ] || die "找不到配置 $DEST/config.json"
+
+migrate_update_conf
 
 LOCAL_VER="$("$BIN" --version 2>/dev/null | head -n 1 | tr -d '\r\n')"
 [ -n "$LOCAL_VER" ] || die "无法读取本机版本号：$BIN --version"
