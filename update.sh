@@ -189,7 +189,7 @@ resolve_update_base() {
     esac
     REPO_PATH="${BASE#*jsdelivr.net/gh/}"
     REPO_PATH="${REPO_PATH%%@*}"
-    META="$(http_get "https://data.jsdelivr.com/v1/packages/gh/$REPO_PATH")"
+    META="$(http_get "https://data.jsdelivr.com/v1/packages/gh/$REPO_PATH?t=$(date +%s 2>/dev/null || echo 0)")"
     [ -n "$META" ] || return 0
     LATEST="$(printf '%s' "$META" | tr -d ' \t\r\n' \
         | sed -n 's/.*"versions":\[{"version":"\([^"]*\)".*/\1/p')"
