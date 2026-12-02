@@ -182,6 +182,25 @@ http_get() {
     fi
 }
 
+resolve_update_base() {
+    case "$BASE" in
+        https://*jsdelivr.net/gh/*@main) : ;;
+        *) return 0 ;;
+    esac
+    REPO_PATH="${BASE#*jsdelivr.net/gh/}"
+    REPO_PATH="${REPO_PATH%%@*}"
+    META="$(http_get "https://data.jsdelivr.com/v1/packages/gh/$REPO_PATH")"
+    [ -n "$META" ] || return 0
+    LATEST="$(printf '%s' "$META" | tr -d ' \t\r\n' \
+        | sed -n 's/.*"versions":\[{"version":"\([^"]*\)".*/\1/p')"
+    [ -n "$LATEST" ] || return 0
+    case "$LATEST" in
+        *[!0-9A-Za-z._-]*) return 0 ;;
+    esac
+    BASE="https://cdn.jsdelivr.net/gh/$REPO_PATH@$LATEST"
+    say "jsDelivr 最新版本：$LATEST"
+}
+
 HASH_MODE=""
 if command -v sha256sum >/dev/null 2>&1; then
     HASH_MODE="sha256sum"
@@ -247,6 +266,7 @@ version_is_newer() {
 }
 
 say "本机版本：$LOCAL_VER"
+resolve_update_base
 say "更新源：$BASE"
 fetch_required "VERSION" "$WORK/VERSION"
 REMOTE_VER="$(head -n 1 "$WORK/VERSION" | tr -d '\r\n ')"

@@ -1,4 +1,4 @@
-# router-monitor v1.4.1（免 Python 静态版）
+# router-monitor v1.4.2（免 Python 静态版）
 
 路由器状态监控面板，直接读取 Linux `/proc` 与 `/sys`，提供 CPU、内存、存储、网卡链路与吞吐、进程、温度、连接追踪和 3 分钟趋势图。
 
@@ -10,7 +10,8 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 
 ## 本次关键变化
 
-- v1.4.1 默认更新源改为 `cdn.jsdelivr.net`，并自动迁移旧的 gcore 默认地址，避免分支缓存导致检测不到新版。
+- v1.4.2 更新器先查 jsDelivr 版本 API，再改用不可变的版本标签下载，彻底绕开 `@main` 分支缓存。
+- v1.4.1 默认更新源改为 `cdn.jsdelivr.net`，并自动迁移旧的 gcore 默认地址。
 - v1.4.0 大屏布局改为三列等宽：第一行 CPU / 内存 / 系统信息，第二行 存储 / 流量 / 进程。
 - 网络卡片新增链路状态、协商速率、双工、MTU、MAC、桥接关系、错误/丢包增量和 conntrack 连接数；吞吐图改为上下行双线。
 - 新增 GitHub 手动更新：`sh /data/router-monitor-start.sh update`，后续更新不需要反复上传安装包。
@@ -101,7 +102,7 @@ http://192.168.31.1:8091/
 
 ```sh
 wget -qO /tmp/router-monitor-update.sh \
-  https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@main/update.sh
+  https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@v1.4.2/update.sh
 sh /tmp/router-monitor-update.sh
 ```
 
@@ -109,10 +110,10 @@ sh /tmp/router-monitor-update.sh
 
 ```sh
 curl -fsSL -o /tmp/router-monitor-update.sh \
-  https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@main/update.sh
+  https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@v1.4.2/update.sh
 ```
 
-这条命令会直接把 v1.2.0 升到最新版（当前 v1.4.1），安装新的启动器和更新器，之后就可以只用 `sh /data/router-monitor-start.sh update`。
+这条命令会直接把 v1.2.0 升到最新版（当前 v1.4.2），安装新的启动器和更新器，之后就可以只用 `sh /data/router-monitor-start.sh update`。
 
 检查是否有新版本：
 
@@ -179,7 +180,7 @@ web/index.html
 
 > 不建议把私有仓库的 PAT 写进路由器。需要私有分发时，优先使用局域网只读镜像，或单独部署带访问控制的 HTTPS 更新源。
 
-> jsDelivr 对 `@main` 分支可能有缓存。v1.4.1 起默认使用 `cdn.jsdelivr.net`，并会把旧的 gcore 默认地址自动迁移。发布后如果 `--check` 仍显示旧版本，可在电脑上访问 `https://purge.jsdelivr.net/gh/Polarisazz/router-monitor@main/VERSION` 刷新缓存，或临时用 `--base https://raw.githubusercontent.com/Polarisazz/router-monitor/main`。
+> jsDelivr 对 `@main` 分支有缓存。v1.4.2 起更新器会先读取 `data.jsdelivr.com` 的版本列表，再切换到 `@<版本号>` 的不可变地址下载，因此不会受分支缓存影响。如果版本 API 也不可达，才会回退到 `@main`。
 
 ## 配置
 
