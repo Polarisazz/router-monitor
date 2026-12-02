@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>路由器状态监控</title>
+<style>
+:root{
+  --bg:#0a0e15; --bg2:#0e141f; --panel:#121a26; --panel2:#16202e;
+  --line:#1f2c3d; --line2:#28384d;
+  --txt:#e6edf6; --dim:#8ea1b8; --dim2:#5f738c;
+  --cyan:#22d3ee; --violet:#a78bfa; --green:#34d399; --blue:#38bdf8;
+  --pink:#f472b6; --amber:#fbbf24; --red:#f87171;
+  --radius:16px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",Roboto,Helvetica,Arial,sans-serif;
+  background:
+    radial-gradient(1200px 600px at 12% -10%, rgba(34,211,238,.10), transparent 60%),
+    radial-gradient(1000px 500px at 100% 0%, rgba(167,139,250,.10), transparent 55%),
+    var(--bg);
+  color:var(--txt); min-height:100vh; padding:clamp(14px,1.15vw,28px); -webkit-font-smoothing:antialiased;
+}
+.wrap{width:100%;max-width:none;min-width:0;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:4px 2px 18px}
+.brand{display:flex;align-items:center;gap:14px;min-width:0}
+.brand > div:last-child{min-width:0}
+.logo{
+  width:44px;height:44px;border-radius:13px;flex:0 0 auto;display:grid;place-items:center;
+  background:linear-gradient(145deg,#1b2838,#0f1722);border:1px solid var(--line2);
+  box-shadow:0 6px 18px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.04);
+}
+.logo svg{width:24px;height:24px}
+.title{font-size:19px;font-weight:700;letter-spacing:.3px}
+.subtitle{font-size:12.5px;color:var(--dim);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.chip{
+  display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;
+  background:var(--panel);border:1px solid var(--line);font-size:12.5px;color:var(--dim)
+}
+.chip b{color:var(--txt);font-weight:600}
+.live{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--dim)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 rgba(52,211,153,.6);animation:pulse 2s infinite}
+.dot.off{background:var(--red);animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.55)}70%{box-shadow:0 0 0 9px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
+
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(12px,1vw,18px);min-width:0}
+.card{
+  background:linear-gradient(180deg,var(--panel),var(--bg2));
+  border:1px solid var(--line);border-radius:var(--radius);
+  padding:clamp(16px,1vw,22px) clamp(16px,1vw,22px) clamp(14px,.9vw,20px);
+  position:relative;overflow:hidden;min-width:0;
+  box-shadow:0 8px 26px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.03);
+}
+.card::before{content:"";position:absolute;inset:0 0 auto 0;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.10),transparent)}
+.card.cpu{grid-column:span 7}
+.card.mem{grid-column:span 5}
+.card.disk{grid-column:span 4}
+.card.net{grid-column:span 4}
+.card.sys{grid-column:span 4}
+.card.proc{grid-column:span 12}
+@media(max-width:1000px){.card{grid-column:span 12!important}}
+
+.chead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;min-width:0}
+.ctitle{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:650;letter-spacing:.2px;min-width:0;flex:0 1 auto}
+.ctitle .ic{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;background:var(--panel2);border:1px solid var(--line)}
+.ctitle .ic svg{width:14px;height:14px}
+.cmeta{font-size:12px;color:var(--dim2)}
+.chead .cmeta{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* CPU */
+.cpu-body{display:grid;grid-template-columns:132px 1fr;gap:16px;align-items:center}
+@media(max-width:520px){.cpu-body{grid-template-columns:1fr}}
+.gauge{position:relative;width:132px;height:132px;margin:auto}
+.gauge svg{transform:rotate(-90deg)}
+.gauge .track{fill:none;stroke:#1b2634;stroke-width:12}
+.gauge .bar{fill:none;stroke:url(#cpuGrad);stroke-width:12;stroke-linecap:round;transition:stroke-dashoffset .6s ease, stroke .4s}
+.gauge .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.gauge .big{font-size:26px;font-weight:750;letter-spacing:-.5px}
+.gauge .small{font-size:11px;color:var(--dim);margin-top:-2px}
+.cores{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 14px}
+.core{font-size:12px}
+.core .lab{display:flex;justify-content:space-between;color:var(--dim);margin-bottom:4px}
+.core .lab b{color:var(--txt);font-weight:600;font-variant-numeric:tabular-nums}
+.track2{height:7px;border-radius:99px;background:#1b2634;overflow:hidden}
+.track2 > i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#0891b2,#22d3ee);transition:width .5s ease}
+.kvrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.stat{flex:1 1 90px;min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:9px 11px}
+.stat .k{font-size:11px;color:var(--dim2);margin-bottom:3px}
+.stat .v{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.stat .v small{font-size:10.5px;color:var(--dim);font-weight:500;margin-left:2px}
+
+/* Memory */
+.mem-stack{display:flex;height:16px;border-radius:99px;overflow:hidden;background:#1b2634;margin:6px 0 12px;border:1px solid var(--line)}
+.mem-stack > span{height:100%;transition:width .5s ease}
+.mem-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--dim);margin-bottom:10px}
+.mem-legend span{display:inline-flex;align-items:center;gap:6px}
+.mem-legend i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.bignum{font-size:24px;font-weight:750;letter-spacing:-.5px}
+.bignum small{font-size:12px;color:var(--dim);font-weight:500;margin-left:4px}
+.swap{margin-top:6px}
+.swap .lab{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-bottom:5px}
+
+/* Storage */
+.disk-list{display:flex;flex-direction:column;gap:12px}
+.disk{font-size:12.5px}
+.disk .top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px}
+.disk .mnt{font-weight:650}
+.disk .mnt small{color:var(--dim2);font-weight:400;margin-left:6px;font-size:11px}
+.disk .pct{font-variant-numeric:tabular-nums;font-weight:650}
+.disk .bar{height:9px;border-radius:99px;background:#1b2634;overflow:hidden;border:1px solid var(--line)}
+.disk .bar > i{display:block;height:100%;border-radius:99px;transition:width .5s ease,background .3s}
+.disk .sz{display:flex;justify-content:space-between;color:var(--dim);font-size:11px;margin-top:4px}
+
+/* Network */
+.net-total{display:flex;gap:14px;margin-bottom:10px}
+.net-total .n{flex:1;min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:9px 11px}
+.net-total .n .k{font-size:11px;color:var(--dim2);display:flex;align-items:center;gap:5px}
+.net-total .n .v{font-size:16px;font-weight:750;font-variant-numeric:tabular-nums;margin-top:3px}
+.net-total .n .v small{font-size:11px;color:var(--dim);font-weight:500;margin-left:3px}
+.ifaces{display:flex;flex-direction:column;gap:9px}
+.iface{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;font-size:12px;min-width:0}
+.iface .nm{font-weight:650;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.iface .rx,.iface .tx{display:flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums;color:var(--dim);justify-content:flex-end}
+.iface .arw{font-size:11px}
+.net-tools{display:flex;align-items:center;gap:8px;min-width:0}
+.linkbtn{
+  border:1px solid var(--line2);background:var(--panel2);color:var(--dim);
+  border-radius:8px;padding:4px 9px;font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap;
+}
+.linkbtn:hover,.linkbtn[aria-expanded="true"]{border-color:rgba(56,189,248,.5);color:var(--blue)}
+.net-detail{margin-top:10px;padding-top:9px;border-top:1px solid var(--line)}
+.net-detail-h{font-size:11px;color:var(--dim2);margin-bottom:4px}
+.net-detail table{min-width:520px}
+.net-detail td{padding:6px 8px;font-size:11.5px}
+.net-detail th{padding:6px 8px}
+.net-detail .bad{color:var(--red);font-weight:650}
+.net-more{font-size:11px;color:var(--dim2);margin-top:7px}
+
+/* Process table */
+.tabs{display:flex;gap:6px}
+.tab{padding:5px 11px;border-radius:8px;font-size:12px;border:1px solid var(--line);background:var(--panel2);color:var(--dim);cursor:pointer;transition:.2s}
+.tab.on{background:rgba(34,211,238,.14);border-color:rgba(34,211,238,.5);color:var(--cyan)}
+.proc-wrap{overflow-x:auto;margin:2px -4px 0}
+table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+th{text-align:left;color:var(--dim2);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.5px;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 10px;border-bottom:1px solid rgba(31,44,61,.55);white-space:nowrap}
+tr:last-child td{border-bottom:none}
+tbody tr:hover{background:rgba(34,211,238,.05)}
+td.num{text-align:right}
+.pid{color:var(--dim2)}
+.pname{font-weight:600}
+.pcmd{color:var(--dim2);max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:bottom}
+.mini{display:inline-block;width:46px;height:6px;border-radius:99px;background:#1b2634;overflow:hidden;vertical-align:middle;margin-right:7px}
+.mini > i{display:block;height:100%;background:linear-gradient(90deg,#0891b2,#22d3ee)}
+
+/* System */
+.syslist{display:flex;flex-direction:column;gap:1px}
+.sysrow{display:flex;justify-content:space-between;gap:12px;padding:9px 2px;border-bottom:1px solid rgba(31,44,61,.5);font-size:12.5px}
+.sysrow:last-child{border-bottom:none}
+.sysrow .k{color:var(--dim)}
+.sysrow .v{font-weight:600;text-align:right;word-break:break-all}
+
+canvas.spark{width:100%;display:block}
+.sparkwrap{margin-top:12px}
+.sparkwrap .lab{display:flex;justify-content:space-between;font-size:11px;color:var(--dim2);margin-bottom:4px}
+.err{color:var(--red);font-size:13px;padding:8px 0}
+footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px}
+
+/* Auth */
+.auth-mask{
+  position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:20px;
+  background:rgba(4,8,14,.78);backdrop-filter:blur(12px);
+}
+.auth-card{
+  width:min(380px,100%);background:linear-gradient(180deg,var(--panel),var(--bg2));
+  border:1px solid var(--line2);border-radius:18px;padding:22px;
+  box-shadow:0 24px 80px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.04);
+}
+.auth-card h2{font-size:18px;margin:0 0 6px}
+.auth-card p{font-size:12.5px;color:var(--dim);line-height:1.65;margin:0 0 16px}
+.auth-field{
+  width:100%;border:1px solid var(--line2);background:#0c131d;color:var(--txt);
+  border-radius:10px;padding:11px 12px;font:inherit;font-size:14px;outline:none;
+}
+.auth-field:focus{border-color:rgba(34,211,238,.65);box-shadow:0 0 0 3px rgba(34,211,238,.1)}
+.auth-submit{
+  width:100%;border:0;border-radius:10px;padding:11px 12px;margin-top:10px;
+  background:linear-gradient(90deg,#0891b2,#22d3ee);color:#041018;
+  font:inherit;font-size:13.5px;font-weight:750;cursor:pointer;
+}
+.auth-err{min-height:18px;color:var(--red);font-size:12px;margin-top:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="auth-mask" id="authMask" hidden>
+  <form class="auth-card" id="authForm" autocomplete="on">
+    <h2>需要访问口令</h2>
+    <p>这台路由器为监控面板启用了 <b>token</b> 保护。输入 config.json 中配置的口令后即可读取状态数据。</p>
+    <label for="authToken" class="cmeta">访问口令</label>
+    <input class="auth-field" id="authToken" name="token" type="password"
+           autocomplete="current-password" placeholder="请输入口令" required>
+    <button class="auth-submit" type="submit">进入监控面板</button>
+    <div class="auth-err" id="authErr" aria-live="polite"></div>
+  </form>
+</div>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6.5 17.5h.01M10 17.5h.01"/>
+          <path d="M12 14V9M8.5 9a5 5 0 0 1 7 0M5.5 6a9 9 0 0 1 13 0"/>
+        </svg>
+      </div>
+      <div>
+        <div class="title" id="hostname">路由器状态监控</div>
+        <div class="subtitle" id="model">正在连接…</div>
+      </div>
+    </div>
+    <div class="meta">
+      <span class="chip">内核 <b id="kernel">-</b></span>
+      <span class="chip">运行 <b id="uptime">-</b></span>
+      <span class="live"><span class="dot" id="dot"></span><span id="livetxt">实时</span></span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- CPU -->
+    <section class="card cpu">
+      <div class="chead">
+        <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="1.8"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg></span>CPU</div>
+        <div class="cmeta" id="cpuModel">-</div>
+      </div>
+      <div class="cpu-body">
+        <div class="gauge">
+          <svg width="132" height="132" viewBox="0 0 132 132">
+            <defs><linearGradient id="cpuGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#0891b2"/><stop offset="100%" stop-color="#22d3ee"/>
+            </linearGradient></defs>
+            <circle class="track" cx="66" cy="66" r="54"/>
+            <circle class="bar" id="cpuBar" cx="66" cy="66" r="54" stroke-dasharray="339.29" stroke-dashoffset="339.29"/>
+          </svg>
+          <div class="c"><div class="big" id="cpuPct">0%</div><div class="small">总占用</div></div>
+        </div>
+        <div>
+          <div class="cores" id="cores"></div>
+          <div class="kvrow">
+            <div class="stat"><div class="k">负载 1/5/15 分</div><div class="v" id="load">-</div></div>
+            <div class="stat"><div class="k">主频</div><div class="v" id="freq">-</div></div>
+            <div class="stat"><div class="k">温度</div><div class="v" id="temp">-</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="sparkwrap">
+        <div class="lab"><span>CPU 占用（近 3 分钟）</span><span id="cpuMax">-</span></div>
+        <canvas class="spark" id="sparkCpu" height="54"></canvas>
+      </div>
+    </section>
+
+    <!-- Memory -->
+    <section class="card mem">
+      <div class="chead">
+        <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="1.8"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 7V4M12 7V4M17 7V4M7 20v-3M12 20v-3M17 20v-3"/></svg></span>内存</div>
+        <div class="cmeta" id="memTotal">-</div>
+      </div>
+      <div class="bignum"><span id="memUsed">0</span><small id="memOf">/ 0</small></div>
+      <div class="mem-stack" id="memStack">
+        <span id="segUsed" style="background:linear-gradient(90deg,#7c3aed,#a78bfa)"></span>
+        <span id="segCache" style="background:linear-gradient(90deg,#4f46e5,#6366f1)"></span>
+        <span id="segFree" style="background:#223042"></span>
+      </div>
+      <div class="mem-legend">
+        <span><i style="background:#a78bfa"></i>已用 <b id="lgUsed">-</b></span>
+        <span><i style="background:#6366f1"></i>缓存/缓冲 <b id="lgCache">-</b></span>
+        <span><i style="background:#223042"></i>空闲 <b id="lgFree">-</b></span>
+      </div>
+      <div class="swap">
+        <div class="lab"><span>Swap 交换分区</span><span id="swapTxt">-</span></div>
+        <div class="track2"><i id="swapBar" style="width:0%"></i></div>
+      </div>
+      <div class="sparkwrap">
+        <div class="lab"><span>内存占用（近 3 分钟）</span><span id="memPctNow">-</span></div>
+        <canvas class="spark" id="sparkMem" height="46"></canvas>
+      </div>
+    </section>
+
+    <!-- Storage -->
+    <section class="card disk">
+      <div class="chead">
+        <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.8"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></span>存储</div>
+        <div class="cmeta" id="diskCount">-</div>
+      </div>
+      <div class="disk-list" id="diskList"></div>
+    </section>
+
+    <!-- Network -->
+    <section class="card net">
+      <div class="chead">
+        <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="1.8"><path d="M12 20V10M6 20v-6M18 20v-9"/><circle cx="12" cy="6" r="2.4"/><path d="M8.5 4.5a5 5 0 0 1 7 0"/></svg></span>流量</div>
+        <div class="net-tools">
+          <div class="cmeta" id="wanIf">-</div>
+          <button class="linkbtn" id="netToggle" type="button" aria-expanded="false" aria-controls="netDetail">明细</button>
+        </div>
+      </div>
+      <div class="net-total">
+        <div class="n"><div class="k" id="rxLabel">↓ 下行速率</div><div class="v" id="rxRate" style="color:var(--blue)">-</div></div>
+        <div class="n"><div class="k" id="txLabel">↑ 上行速率</div><div class="v" id="txRate" style="color:var(--pink)">-</div></div>
+      </div>
+      <div class="ifaces" id="ifaces"></div>
+      <div class="net-more" id="netMore"></div>
+      <div class="net-detail" id="netDetail" hidden>
+        <div class="net-detail-h">累计流量、数据包与错误（自接口计数重置以来）</div>
+        <div class="proc-wrap">
+          <table>
+            <thead><tr><th>接口</th><th class="num">累计接收</th><th class="num">累计发送</th><th class="num">包 RX / TX</th><th class="num">错误 RX / TX</th><th class="num">丢包 RX / TX</th></tr></thead>
+            <tbody id="netDetailBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="sparkwrap">
+        <div class="lab"><span id="netChartLabel">吞吐（近 3 分钟）</span><span id="netTot">-</span></div>
+        <canvas class="spark" id="sparkNet" height="46"></canvas>
+      </div>
+    </section>
+
+    <!-- System -->
+    <section class="card sys">
+      <div class="chead">
+        <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span>系统信息</div>
+      </div>
+      <div class="syslist" id="sysList"></div>
+    </section>
+
+    <!-- Processes -->
+    <section class="card proc">
+      <div class="chead">
+        <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#8ea1b8" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 13h6M7 17h9"/></svg></span>进程 <span class="cmeta" id="procCount" style="margin-left:4px"></span></div>
+        <div class="tabs">
+          <div class="tab on" data-mode="top_cpu">按 CPU</div>
+          <div class="tab" data-mode="top_mem">按内存</div>
+        </div>
+      </div>
+      <div class="proc-wrap">
+        <table>
+          <thead><tr>
+            <th>PID</th><th>进程</th><th>用户</th><th class="num">CPU</th><th class="num">内存</th><th class="num">RSS</th><th>命令行</th>
+          </tr></thead>
+          <tbody id="procBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <footer>router-monitor v<span id="ver">1.3.0</span> · 零依赖静态版 · 数据直接来自 /proc</footer>
+</div>
+
+<script>
+"use strict";
+const $ = (id)=>document.getElementById(id);
+const Q = new URLSearchParams(location.search);
+const TOKEN_KEY = "routerMonitor." + "token";
+function readStoredToken(){
+  try{ return sessionStorage.getItem(TOKEN_KEY) || ""; }catch(e){ return ""; }
+}
+function storeToken(token){
+  try{ sessionStorage.setItem(TOKEN_KEY, token); }catch(e){}
+}
+let TOKEN = Q.get("token") || readStoredToken();
+if(Q.has("token")){
+  if(TOKEN) storeToken(TOKEN);
+  Q.delete("token");
+  const qs = Q.toString();
+  try{ history.replaceState(null, "", location.pathname + (qs?("?"+qs):"") + location.hash); }catch(e){}
+}
+const REFRESH = 2000;
+let MODE = "top_cpu";
+let last = null;
+
+function fmtBytes(n, perSec){
+  if(n===null||n===undefined||isNaN(n)) return "-";
+  n = Number(n);
+  const u=["B","KB","MB","GB","TB"]; let i=0;
+  while(Math.abs(n)>=1024 && i<u.length-1){n/=1024;i++;}
+  const v = (i===0? Math.round(n) : n.toFixed(n<10?2:1));
+  return v+" "+u[i]+(perSec?"/s":"");
+}
+function fmtUptime(s){
+  s=Math.round(s||0); const d=Math.floor(s/86400); s-=d*86400;
+  const h=Math.floor(s/3600); s-=h*3600; const m=Math.floor(s/60);
+  let out="";
+  if(d) out+=d+"天";
+  if(h||d) out+=h+"时";
+  out+=m+"分"; return out;
+}
+function fmtTemp(list){
+  if(!list||!list.length) return {short:"-", detail:""};
+  // 优先 cpu 相关
+  const pick = list.find(x=>/cpu|soc|core/i.test(x[0])) || list[0];
+  const value = Number(pick[1]);
+  if(!isFinite(value)) return {short:"-", detail:""};
+  const more = list.length>1 ? '<small>+'+(list.length-1)+'</small>' : "";
+  const detail = list.map(x=>x[0]+" "+Number(x[1]).toFixed(1)+"°C").join(" · ");
+  return {short:value.toFixed(0)+"°C"+more, detail:detail};
+}
+function pctColor(p){
+  if(p>=90) return "var(--red)"; if(p>=75) return "var(--amber)";
+  if(p>=50) return "var(--cyan)"; return "var(--green)";
+}
+function hexColor(p){
+  if(p>=90) return "#f87171"; if(p>=75) return "#fbbf24";
+  if(p>=50) return "#22d3ee"; return "#34d399";
+}
+
+/* ---- sparkline ---- */
+function drawSpark(cv, data, color){
+  const dpr = window.devicePixelRatio||1;
+  if(!cv._cssH) cv._cssH = Number(cv.getAttribute("height")) || 46;
+  const h = cv._cssH;
+  const w = cv.clientWidth;
+  cv.style.height = h+"px";
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){
+    cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
+  }
+  const ctx=cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  if(!data||data.length<2) return;
+  let max = Math.max.apply(null,data);
+  max = Math.max(max*1.15, 1);
+  const n=data.length, pad=2;
+  const x=(i)=>pad + (w-2*pad)*i/(n-1);
+  const y=(v)=>h-pad - (h-2*pad)*(v/max);
+  // grid lines
+  ctx.strokeStyle="rgba(255,255,255,.05)"; ctx.lineWidth=1;
+  for(let g=1;g<=3;g++){const yy=pad+(h-2*pad)*g/4;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w,yy);ctx.stroke();}
+  ctx.beginPath(); ctx.moveTo(x(0),y(data[0]));
+  for(let i=1;i<n;i++) ctx.lineTo(x(i),y(data[i]));
+  ctx.strokeStyle=color; ctx.lineWidth=2; ctx.lineJoin="round"; ctx.stroke();
+  ctx.lineTo(x(n-1),h-pad); ctx.lineTo(x(0),h-pad); ctx.closePath();
+  ctx.fillStyle=hexA(color,0.16); ctx.fill();
+}
+function hexA(hex,a){
+  if(hex[0]!=="#") return "rgba(34,211,238,"+a+")";
+  let c=hex.substring(1); if(c.length===3)c=c.split("").map(x=>x+x).join("");
+  const r=parseInt(c.substr(0,2),16),g=parseInt(c.substr(2,2),16),b=parseInt(c.substr(4,2),16);
+  return "rgba("+r+","+g+","+b+","+a+")";
+}
+
+/* ---- render ---- */
+function render(d){
+  last=d;
+  $("ver").textContent = d.version||"";
+  const sys=d.system||{}, cpu=d.cpu||{}, mem=d.memory||{}, net=d.network||{};
+
+  $("hostname").textContent = sys.hostname || "路由器";
+  $("model").textContent = [sys.model, "内核 "+sys.kernel, sys.arch].filter(Boolean).join(" · ") || "—";
+  $("kernel").textContent = sys.kernel||"-";
+  $("uptime").textContent = fmtUptime(sys.uptime);
+
+  // CPU
+  const pct = Number(cpu.usage||0);
+  const C = 2*Math.PI*54;
+  const bar=$("cpuBar");
+  bar.style.strokeDashoffset = String(C*(1-Math.min(100,pct)/100));
+  bar.style.stroke = pct>=90? "#f87171" : (pct>=75? "#fbbf24" : "url(#cpuGrad)");
+  $("cpuPct").textContent = pct.toFixed(0)+"%";
+  $("cpuPct").style.color = pct>=90? "var(--red)" : (pct>=75?"var(--amber)":"var(--txt)");
+  $("cpuModel").textContent = cpu.model || "-";
+  const cores = cpu.per_core||[];
+  const coresEl = $("cores"); coresEl.innerHTML="";
+  cores.forEach((c,i)=>{
+    const el=document.createElement("div"); el.className="core";
+    el.innerHTML = '<div class="lab"><span>核心 '+(i+1)+'</span><b>'+c.toFixed(0)+'%</b></div>'
+      + '<div class="track2"><i style="width:'+Math.min(100,c)+'%;background:'+(c>=90?'linear-gradient(90deg,#b91c1c,#f87171)':(c>=75?'linear-gradient(90deg,#b45309,#fbbf24)':'linear-gradient(90deg,#0891b2,#22d3ee)'))+'"></i></div>';
+    coresEl.appendChild(el);
+  });
+  const load = cpu.load||[0,0,0];
+  $("load").innerHTML = load.map(x=>x.toFixed(2)).join(" / ");
+  $("freq").innerHTML = cpu.freq_mhz ? (cpu.freq_mhz.toFixed(0)+'<small>MHz</small>') : "-";
+  const temp = fmtTemp(cpu.temp);
+  $("temp").innerHTML = temp.short;
+  $("temp").title = temp.detail;
+
+  // Memory
+  $("memTotal").textContent = "共 "+fmtBytes(mem.total||0);
+  $("memUsed").textContent = fmtBytes(mem.used||0);
+  $("memOf").textContent = "/ "+fmtBytes(mem.total||0)+"  ("+(mem.percent||0).toFixed(0)+"%)";
+  const tot = mem.total||1;
+  const su=Math.max(0,mem.used||0), sc=Math.max(0,(mem.buffers||0)+(mem.cached||0));
+  const sf=Math.max(0, tot-su-sc);
+  $("segUsed").style.width=(100*su/tot)+"%";
+  $("segCache").style.width=(100*sc/tot)+"%";
+  $("segFree").style.width=(100*sf/tot)+"%";
+  $("lgUsed").textContent=fmtBytes(su);
+  $("lgCache").textContent=fmtBytes(sc);
+  $("lgFree").textContent=fmtBytes(sf);
+  $("swapTxt").textContent = mem.swap_total? (fmtBytes(mem.swap_used)+" / "+fmtBytes(mem.swap_total)+"  "+(mem.swap_percent||0).toFixed(0)+"%") : "未启用";
+  $("swapBar").style.width=(mem.swap_percent||0)+"%";
+  $("swapBar").style.background = (mem.swap_percent||0)>=80?'linear-gradient(90deg,#b91c1c,#f87171)':'linear-gradient(90deg,#6d28d9,#a78bfa)';
+  $("memPctNow").textContent=(mem.percent||0).toFixed(0)+"%";
+
+  // Disk
+  const disks = d.disk||[];
+  $("diskCount").textContent = disks.length+" 个分区";
+  const dl=$("diskList"); dl.innerHTML="";
+  if(!disks.length){ dl.innerHTML='<div class="cmeta">无可用分区信息</div>'; }
+  disks.forEach(x=>{
+    const p=Number(x.percent||0);
+    const col = p>=90?"var(--red)":(p>=75?"var(--amber)":(p>=50?"var(--cyan)":"var(--green)"));
+    const el=document.createElement("div"); el.className="disk";
+    if(x.fstype==="squashfs") el.title="只读固件分区，按设计即为满占用";
+    el.innerHTML='<div class="top"><span class="mnt">'+esc(x.mount)+'<small>'+esc(x.fstype)+'</small></span><span class="pct" style="color:'+col+'">'+p.toFixed(0)+'%</span></div>'
+      +'<div class="bar"><i style="width:'+Math.min(100,p)+'%;background:'+col+'"></i></div>'
+      +'<div class="sz"><span>已用 '+fmtBytes(x.used)+'</span><span>可用 '+fmtBytes(x.free)+'</span></div>';
+    dl.appendChild(el);
+  });
+
+  // Network
+  const wanScope = net.primary_scope==="wan";
+  const rxPrimary = Number(net.primary_rx_rate!=null? net.primary_rx_rate : (net.total_rx_rate||0));
+  const txPrimary = Number(net.primary_tx_rate!=null? net.primary_tx_rate : (net.total_tx_rate||0));
+  $("rxLabel").textContent = wanScope? "↓ WAN 下行速率" : "↓ 下行速率";
+  $("txLabel").textContent = wanScope? "↑ WAN 上行速率" : "↑ 上行速率";
+  $("rxRate").textContent = fmtBytes(rxPrimary,true);
+  $("txRate").textContent = fmtBytes(txPrimary,true);
+  $("wanIf").textContent = net.wan? ("WAN: "+net.wan) : "WAN: 未识别";
+  const ifs = net.interfaces||[];
+  const ie=$("ifaces"); ie.innerHTML="";
+  ifs.slice(0,6).forEach(it=>{
+    const ipVal = net.ipv4&&net.ipv4[it.name];
+    const ip=ipVal?(" <span style='color:var(--dim2)'>"+esc(ipVal.split("/")[0])+"</span>"):"";
+    const el=document.createElement("div"); el.className="iface";
+    el.innerHTML='<span class="nm">'+esc(it.name)+ip+'</span>'
+      +'<span class="rx"><span class="arw" style="color:var(--blue)">↓</span>'+fmtBytes(it.rx_rate,true)+'</span>'
+      +'<span class="arw" style="color:var(--pink)">↑</span>'
+      +'<span class="tx">'+fmtBytes(it.tx_rate,true)+'</span>';
+    ie.appendChild(el);
+  });
+  $("netMore").textContent = ifs.length>6 ? ("另有 "+(ifs.length-6)+" 个接口，点击“明细”查看累计流量与错误。") : "";
+  $("netTot").textContent = "↓"+fmtBytes(rxPrimary,true)+"  ↑"+fmtBytes(txPrimary,true);
+  $("netChartLabel").textContent = wanScope? "WAN 吞吐（近 3 分钟）" : "总吞吐（近 3 分钟）";
+  renderNetDetail(net);
+
+  // System
+  const sl=$("sysList");
+  const rows=[
+    ["主机名", sys.hostname||"-"],
+    ["型号", sys.model||"-"],
+    ["内核 / 架构", (sys.kernel||"-")+" / "+(sys.arch||"-")],
+    ["CPU", cpu.model||"-"],
+    ["核心数", (cpu.count||"-")+" 核"],
+    ["运行时", sys.runtime || (sys.python ? "Python "+sys.python : "-")],
+    ["运行时长", fmtUptime(sys.uptime)],
+    ["监控运行", fmtUptime(sys.monitor_uptime)],
+  ];
+  sl.innerHTML = rows.map(r=>'<div class="sysrow"><span class="k">'+esc(r[0])+'</span><span class="v">'+esc(r[1])+'</span></div>').join("");
+
+  // Processes
+  const pr=d.processes||{};
+  $("procCount").textContent = "共 "+(pr.total||0)+" 个 · 运行中 "+(pr.running||0);
+  renderProcs(pr);
+
+  // sparklines
+  const h=d.history||{};
+  drawSpark($("sparkCpu"), h.cpu||[], "#22d3ee");
+  drawSpark($("sparkMem"), h.mem||[], "#a78bfa");
+  const netSeries=(h.net||[]).map(x=>Math.max(x.rx,x.tx));
+  drawSpark($("sparkNet"), netSeries, "#38bdf8");
+  if(h.cpu&&h.cpu.length) $("cpuMax").textContent="峰值 "+Math.max.apply(null,h.cpu).toFixed(0)+"%";
+
+  $("dot").className="dot";
+  $("livetxt").textContent="实时";
+}
+
+function fmtCount(n){
+  n = Number(n||0);
+  if(n>=1000000000) return (n/1000000000).toFixed(1)+"G";
+  if(n>=1000000) return (n/1000000).toFixed(1)+"M";
+  if(n>=1000) return (n/1000).toFixed(1)+"K";
+  return String(Math.round(n));
+}
+
+function addCell(tr, text, className){
+  const td=document.createElement("td");
+  if(className) td.className=className;
+  td.textContent=text;
+  tr.appendChild(td);
+}
+
+function renderNetDetail(net){
+  const tb=$("netDetailBody");
+  if(!tb) return;
+  tb.innerHTML="";
+  const list=net.interfaces||[];
+  if(!list.length){
+    const tr=document.createElement("tr");
+    addCell(tr,"无接口数据","cmeta");
+    tb.appendChild(tr);
+    return;
+  }
+  list.forEach(it=>{
+    const tr=document.createElement("tr");
+    const ipVal=net.ipv4&&net.ipv4[it.name];
+    addCell(tr,(it.name||"-")+(ipVal?("  "+(ipVal.split("/")[0]||"")):""));
+    addCell(tr,fmtBytes(it.rx_bytes),"num");
+    addCell(tr,fmtBytes(it.tx_bytes),"num");
+    addCell(tr,fmtCount(it.rx_packets)+" / "+fmtCount(it.tx_packets),"num");
+    const errs=Number(it.rx_errors||0)+Number(it.tx_errors||0);
+    addCell(tr,Number(it.rx_errors||0)+" / "+Number(it.tx_errors||0),"num"+(errs?" bad":""));
+    const drops=Number(it.rx_dropped||0)+Number(it.tx_dropped||0);
+    addCell(tr,Number(it.rx_dropped||0)+" / "+Number(it.tx_dropped||0),"num"+(drops?" bad":""));
+    tb.appendChild(tr);
+  });
+}
+
+function renderProcs(pr){
+  const list = (MODE==="top_mem"? pr.top_mem : pr.top_cpu) || [];
+  const tb=$("procBody"); tb.innerHTML="";
+  if(!list.length){ tb.innerHTML='<tr><td colspan="7" class="cmeta">无数据</td></tr>'; return; }
+  list.forEach(p=>{
+    const c=Number(p.cpu||0), m=Number(p.mem||0);
+    const tr=document.createElement("tr");
+    tr.innerHTML='<td class="pid">'+p.pid+'</td>'
+      +'<td class="pname">'+esc(p.name||p.cmd||"")+'</td>'
+      +'<td>'+esc(p.user||"")+'</td>'
+      +'<td class="num"><span class="mini"><i style="width:'+Math.min(100,c)+'%"></i></span>'+c.toFixed(1)+'%</td>'
+      +'<td class="num">'+m.toFixed(1)+'%</td>'
+      +'<td class="num">'+fmtBytes(p.rss)+'</td>'
+      +'<td><span class="pcmd" title="'+escAttr(p.cmd||"")+'">'+esc(p.cmd||"")+'</span></td>';
+    tb.appendChild(tr);
+  });
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function escAttr(s){return esc(s).replace(/"/g,'&quot;');}
+
+function showAuth(message){
+  const mask=$("authMask");
+  const wasHidden=mask.hidden;
+  mask.hidden=false;
+  $("authErr").textContent=message||"";
+  if(wasHidden){ setTimeout(()=>{ try{ $("authToken").focus(); }catch(e){} },0); }
+}
+function hideAuth(){
+  $("authMask").hidden=true;
+  $("authErr").textContent="";
+}
+
+/* ---- data loop ---- */
+async function tick(){
+  try{
+    // 用相对路径：放在 / 根下或 /router-monitor/ 子路径下都能正确请求。
+    // 口令放请求头，避免出现在 nginx access log 的 URL 里。
+    const headers = TOKEN ? {"X-Router-Monitor-Token": encodeURIComponent(TOKEN)} : {};
+    const r = await fetch("api/stats", {cache:"no-store", headers});
+    if(r.status===401){
+      $("dot").className="dot off"; $("livetxt").textContent="需要口令";
+      showAuth(TOKEN? "口令不正确或已更改，请重新输入。" : "");
+      return;
+    }
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    const d = await r.json();
+    if(!d || !d.cpu){ return; }
+    hideAuth();
+    render(d);
+  }catch(e){
+    $("dot").className="dot off";
+    $("livetxt").textContent="连接中断，重试中…";
+  }
+}
+
+$("authForm").addEventListener("submit",(ev)=>{
+  ev.preventDefault();
+  const value=$("authToken").value;
+  if(!value){ $("authErr").textContent="请输入访问口令。"; return; }
+  TOKEN=value;
+  storeToken(TOKEN);
+  $("authErr").textContent="";
+  tick();
+});
+$("authToken").addEventListener("input",()=>{ $("authErr").textContent=""; });
+
+$("netToggle").addEventListener("click",()=>{
+  const panel=$("netDetail");
+  const opening=panel.hidden;
+  panel.hidden=!opening;
+  $("netToggle").textContent=opening? "收起" : "明细";
+  $("netToggle").setAttribute("aria-expanded", opening? "true" : "false");
+  if(opening && last) renderNetDetail(last.network||{});
+});
+
+document.querySelectorAll(".tab").forEach(t=>{
+  t.addEventListener("click",()=>{
+    document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on"));
+    t.classList.add("on"); MODE=t.dataset.mode;
+    if(last) renderProcs(last.processes||{});
+  });
+});
+window.addEventListener("resize", ()=>{ if(last){ const h=last.history||{}; drawSpark($("sparkCpu"),h.cpu||[],"#22d3ee"); drawSpark($("sparkMem"),h.mem||[],"#a78bfa"); drawSpark($("sparkNet"),(h.net||[]).map(x=>Math.max(x.rx,x.tx)),"#38bdf8"); }});
+
+tick();
+setInterval(tick, REFRESH);
+</script>
+</body>
+</html>

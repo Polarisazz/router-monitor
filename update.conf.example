@@ -1,0 +1,13 @@
+# router-monitor GitHub 更新源。
+#
+# 默认值在 update.sh 中维护；只有需要切换仓库/分支时才需要修改本文件。
+#
+# 推荐：jsDelivr 的 GitHub 只读镜像（国内网络通常更稳定）
+# UPDATE_BASE="https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@main"
+#
+# 官方 GitHub raw：
+# UPDATE_BASE="https://raw.githubusercontent.com/Polarisazz/router-monitor/main"
+#
+# 路由器必须能访问对应域名，且仓库需要是公开可读的。
+# 修改后可用以下命令检查：
+#   sh /data/router-monitor/update.sh --check
