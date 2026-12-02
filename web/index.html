@@ -290,11 +290,18 @@ input[type=file].input{padding:6px;color:var(--dim)}
   display:block;background:#080d14;border:1px solid var(--line);border-radius:8px;padding:9px 10px;
   color:#b9cbe0;font:11px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;word-break:break-all;margin-top:9px;
 }
+.update-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:13px}
+.update-metric{padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(10,15,23,.42);min-width:0}
+.update-metric .k{font-size:10.5px;color:var(--dim2);letter-spacing:.45px;text-transform:uppercase}
+.update-metric .v{font-size:16px;font-weight:720;margin-top:4px;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.update-actions{align-items:center}
+.update-note{font-size:11.5px;color:var(--dim2);line-height:1.55;flex:1 1 230px}
 .history-list{display:flex;flex-direction:column;gap:6px;max-height:250px;overflow:auto;margin-top:10px}
 .history-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 9px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;font-size:11.5px}
 .history-item .r{color:var(--dim2);text-align:right;white-space:nowrap}
 .ops-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 @media(max-width:900px){.ops-grid{grid-template-columns:1fr}}
+@media(max-width:640px){.update-overview{grid-template-columns:1fr}}
 
 /* Toast / auth */
 .toast{
@@ -613,15 +620,22 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
         <section class="card span-12">
           <div class="chead">
             <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/></svg></span>更新与回滚</div>
-            <div class="cmeta">当前版本 <b id="opsVersion">-</b></div>
+            <div class="cmeta">无需 SSH，可直接在网页内检查并更新</div>
           </div>
           <div class="info-box">
-            更新器通过 GitHub / jsDelivr 拉取固定版本文件，先校验 SHA-256 再停服替换。升级前会保存持久化备份，失败会自动回滚。
+            更新器通过 GitHub / jsDelivr 拉取固定版本文件，先校验 SHA-256 再停服替换。升级前会保存持久化备份，失败会自动回滚；更新结束后本页会自动刷新。
           </div>
-          <div class="command">sh /data/router-monitor/update.sh --check
-sh /data/router-monitor/update.sh
-sh /data/router-monitor/update.sh --rollback
-sh /data/router-monitor/update.sh --list-backups</div>
+          <div class="update-overview">
+            <div class="update-metric"><div class="k">当前版本</div><div class="v" id="opsVersion">—</div></div>
+            <div class="update-metric"><div class="k">远端版本</div><div class="v" id="opsRemoteVersion">—</div></div>
+            <div class="update-metric"><div class="k">更新状态</div><div class="v"><span class="badge" id="updateBadge">尚未检查</span></div></div>
+          </div>
+          <div class="form-row update-actions" style="margin-top:13px">
+            <button class="btn" type="button" id="checkUpdateBtn">检查更新</button>
+            <button class="btn primary" type="button" id="applyUpdateBtn" disabled>立即更新</button>
+            <span class="update-note">“立即更新”只在检查到更高版本后可用。更新过程中服务会短暂断开，请不要关闭本页。</span>
+          </div>
+          <div class="statusline" id="updateStatus">点击“检查更新”连接 GitHub / jsDelivr。</div>
           <div class="ops-grid" style="margin-top:13px">
             <div>
               <div class="cmeta" style="margin-bottom:6px">持久化备份</div>
@@ -630,7 +644,7 @@ sh /data/router-monitor/update.sh --list-backups</div>
                 <button class="btn danger" type="button" id="rollbackBtn" disabled>回滚到所选版本</button>
                 <button class="btn small" type="button" id="refreshUpdatesBtn">刷新</button>
               </div>
-              <div class="statusline" id="updateStatus"></div>
+              <div class="statusline" id="backupStatus"></div>
             </div>
             <div>
               <div class="cmeta" style="margin-bottom:6px">更新历史</div>
@@ -676,7 +690,7 @@ sh /data/router-monitor/update.sh --list-backups</div>
     </section>
   </main>
 
-  <footer>router-monitor v<span id="ver">1.5.2</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
+  <footer>router-monitor v<span id="ver">1.5.3</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -856,9 +870,14 @@ function toast(message,type){
 /* ---------- 画图 ---------- */
 function fitCanvas(cv){
   const dpr=window.devicePixelRatio||1;
+  let h=Number(cv.dataset.h);
+  if(!Number.isFinite(h)||h<=0){
+    h=Number(cv.getAttribute("height"))||150;
+    h=Math.max(1,Math.round(h));
+    cv.dataset.h=String(h);
+  }
   const rect=cv.getBoundingClientRect();
   const w=Math.max(0,Math.floor(rect.width));
-  const h=Number(cv.getAttribute("height"))||150;
   if(!w) return null;
   if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){
     cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
@@ -955,7 +974,7 @@ function fmtCompact(v){
 /* ---------- 概览 ---------- */
 function renderOverview(d){
   const sys=d.system||{},cpu=d.cpu||{},mem=d.memory||{},net=d.network||{},q=d.quality||{};
-  $("ver").textContent=d.version||"1.5.2";
+  $("ver").textContent=d.version||"1.5.3";
   $("hostname").textContent=sys.hostname||"路由器";
   $("model").textContent=[sys.model,"内核 "+sys.kernel,sys.arch].filter(Boolean).join(" · ")||"—";
   $("kernel").textContent=sys.kernel||"—";
@@ -1285,11 +1304,55 @@ function renderAlerts(alerts){
 }
 
 /* ---------- 运维 ---------- */
+function setUpdateBadge(text,kind){
+  const el=$("updateBadge");
+  el.textContent=text;
+  el.className="badge"+(kind?" "+kind:"");
+}
+function renderUpdateState(data){
+  const current=data.current||"—";
+  const remote=data.remote||"";
+  const checking=!!data.checking;
+  const applying=!!data.applying;
+  const busy=!!(data.busy||checking||applying);
+  const available=!!data.update_available;
+  $("opsVersion").textContent=current;
+  $("opsRemoteVersion").textContent=remote||"—";
+  $("checkUpdateBtn").textContent=checking?"正在检查…":"检查更新";
+  $("checkUpdateBtn").disabled=busy;
+  $("applyUpdateBtn").disabled=busy||!!data.error||!available;
+  $("rollbackBtn").disabled=busy||!$("backupSelect").value;
+
+  let badge="尚未检查",kind="";
+  if(data.error){ badge="检查失败"; kind="critical"; }
+  else if(applying){ badge="更新中"; kind="warning"; }
+  else if(checking){ badge="检查中"; kind="info"; }
+  else if(available){ badge="有新版本"; kind="warning"; }
+  else if(remote&&remote===current){ badge="已是最新"; kind="ok"; }
+  else if(remote){ badge="远端版本"; kind="info"; }
+  setUpdateBadge(badge,kind);
+
+  let text="点击“检查更新”连接 GitHub / jsDelivr。";
+  if(data.error){
+    text="更新检查失败："+data.error;
+  }else if(applying){
+    text=data.message||"更新器正在运行，请等待服务重启…";
+  }else if(checking){
+    text=data.message||"正在连接 GitHub / jsDelivr 检查版本…";
+  }else if(available){
+    text=(data.message||("发现新版本："+current+" → "+remote))+" 可点击“立即更新”。";
+  }else if(remote===current){
+    text="已是最新版本 "+current+"。";
+  }else if(remote){
+    text=(data.message||("远端版本："+remote))+" 未检测到更高版本。";
+  }
+  $("updateStatus").textContent=text;
+}
 async function loadUpdates(){
   $("updateStatus").textContent="正在读取更新信息…";
   try{
     const data=await apiJSON("api/updates");
-    $("opsVersion").textContent=data.current||"—";
+    renderUpdateState(data);
     const backups=Array.isArray(data.backups)?data.backups:[];
     const sel=$("backupSelect"); const old=sel.value;
     sel.innerHTML="";
@@ -1301,7 +1364,8 @@ async function loadUpdates(){
       });
     }
     if(backups.includes(old)) sel.value=old;
-    $("rollbackBtn").disabled=!backups.length;
+    $("rollbackBtn").disabled=!!data.busy||!backups.length;
+    $("backupStatus").textContent=backups.length?("共 "+backups.length+" 个持久化备份"):"还没有可回滚的备份。执行一次更新后会自动生成。";
     const hist=Array.isArray(data.history)?data.history:[];
     const box=$("updateHistory");
     if(!hist.length){ box.innerHTML='<div class="empty">暂无更新历史</div>'; }
@@ -1313,10 +1377,130 @@ async function loadUpdates(){
           +'<div class="r"><span class="badge '+(ok?"ok":"critical")+'">'+esc(r.result||"—")+'</span><div class="tiny">'+esc(fmtTime(r.time))+'</div></div></div>';
       }).join("");
     }
-    $("updateStatus").textContent=backups.length?("共 "+backups.length+" 个持久化备份"):"还没有可回滚的备份。执行一次更新后会自动生成。";
+    return data;
   }catch(e){
     if(e.message==="需要访问口令") return;
     $("updateStatus").textContent="更新信息读取失败："+e.message;
+    setUpdateBadge("读取失败","critical");
+  }
+}
+async function checkForUpdates(){
+  if($("checkUpdateBtn").disabled) return;
+  $("checkUpdateBtn").disabled=true;
+  $("applyUpdateBtn").disabled=true;
+  $("checkUpdateBtn").textContent="正在检查…";
+  setUpdateBadge("检查中","info");
+  $("updateStatus").textContent="正在连接 GitHub / jsDelivr，网络较慢时可能需要几十秒…";
+  try{
+    const data=await apiJSON("api/update/check");
+    await loadUpdates();
+    if(data.update_available){
+      toast("发现新版本 "+(data.current||"?")+" → "+(data.remote||"?"),"ok");
+    }else{
+      toast("已是最新版本 "+(data.current||""),"ok");
+    }
+  }catch(e){
+    if(e.message==="需要访问口令") return;
+    $("checkUpdateBtn").disabled=false;
+    $("checkUpdateBtn").textContent="检查更新";
+    $("applyUpdateBtn").disabled=true;
+    $("rollbackBtn").disabled=!$("backupSelect").value;
+    setUpdateBadge("检查失败","critical");
+    $("updateStatus").textContent="检查失败："+e.message;
+    toast("检查更新失败："+e.message,"error");
+  }
+}
+function watchUpdateRestart(oldVersion,targetVersion){
+  const started=Date.now();
+  let sawDown=false;
+  let lastStateCheck=0;
+  const timeoutMs=240000;
+  const finishWithError=async(message)=>{
+    await loadUpdates();
+    setUpdateBadge("更新未完成","critical");
+    $("updateStatus").textContent=message;
+    toast(message,"error");
+  };
+  const poll=async()=>{
+    if(Date.now()-started>timeoutMs){
+      await finishWithError("等待更新完成超时，请检查服务日志或更新日志。");
+      return;
+    }
+    try{
+      const r=await fetch("api/health?ts="+Date.now(),{cache:"no-store"});
+      if(!r.ok) throw new Error("HTTP "+r.status);
+      const health=await r.json();
+      if(health.version&&oldVersion&&health.version!==oldVersion){
+        setUpdateBadge("更新完成","ok");
+        $("updateStatus").textContent="更新完成："+oldVersion+" → "+health.version+"，正在刷新页面…";
+        toast("更新完成，正在刷新页面","ok");
+        setTimeout(()=>location.reload(),900);
+        return;
+      }
+      if(sawDown){
+        let message="服务已恢复，但版本仍为 "+(health.version||oldVersion)+"，可能已自动回滚。";
+        try{
+          const updates=await apiJSON("api/updates");
+          const hist=Array.isArray(updates.history)?updates.history:[];
+          const latest=hist.length?hist[hist.length-1]:null;
+          if(latest&&latest.result==="success"&&latest.to===targetVersion){
+            setUpdateBadge("更新完成","ok");
+            $("updateStatus").textContent="更新完成："+latest.from+" → "+latest.to+"，正在刷新页面…";
+            toast("更新完成，正在刷新页面","ok");
+            setTimeout(()=>location.reload(),900);
+            return;
+          }
+          if(latest&&latest.result!=="success"){
+            message="更新失败，已恢复到原版本。"+(latest.note?(" 原因："+latest.note):"");
+          }
+        }catch(e){}
+        await finishWithError(message);
+        return;
+      }
+      if(Date.now()-started>8000&&Date.now()-lastStateCheck>5000){
+        lastStateCheck=Date.now();
+        try{
+          const updates=await apiJSON("api/updates");
+          if(!updates.applying&&!updates.checking){
+            const tail=Array.isArray(updates.log_tail)?updates.log_tail:[];
+            const last=tail.length?tail[tail.length-1]:"";
+            await finishWithError("更新器已结束，但服务版本没有变化。"+(last?(" 最近输出："+last):""));
+            return;
+          }
+          $("updateStatus").textContent="更新器正在下载并校验文件，服务尚未重启…";
+        }catch(e){}
+      }
+      setTimeout(poll,2000);
+    }catch(e){
+      sawDown=true;
+      setUpdateBadge("更新中","warning");
+      $("updateStatus").textContent="服务正在更新，等待重新连接…请不要关闭本页。";
+      setTimeout(poll,1500);
+    }
+  };
+  setTimeout(poll,1000);
+}
+async function applyUpdate(){
+  if($("applyUpdateBtn").disabled) return;
+  const current=$("opsVersion").textContent||"当前版本";
+  const target=$("opsRemoteVersion").textContent||"远端版本";
+  if(!confirm("确定立即更新吗？\n\n"+current+" → "+target+"\n\n更新时会下载并校验文件，随后服务短暂断开；失败会自动回滚。")) return;
+  $("checkUpdateBtn").disabled=true;
+  $("applyUpdateBtn").disabled=true;
+  $("rollbackBtn").disabled=true;
+  setUpdateBadge("启动更新","warning");
+  $("updateStatus").textContent="正在启动更新器…";
+  try{
+    const data=await apiJSON("api/update/apply",{method:"POST"});
+    toast("更新器已启动，服务会短暂断开","ok");
+    $("updateStatus").textContent=data.message||"更新器已启动，等待服务重启…";
+    watchUpdateRestart(current,target);
+  }catch(e){
+    if(e.message==="需要访问口令") return;
+    await loadUpdates();
+    setUpdateBadge("启动失败","critical");
+    $("updateStatus").textContent="更新启动失败："+e.message;
+    toast("更新启动失败："+e.message,"error");
   }
 }
 async function loadLogs(){
@@ -1405,6 +1589,8 @@ $("downloadCsvBtn").addEventListener("click",()=>downloadFile("api/history.csv?r
 $("refreshLogsBtn").addEventListener("click",loadLogs);
 $("logTail").addEventListener("change",loadLogs);
 $("refreshUpdatesBtn").addEventListener("click",loadUpdates);
+$("checkUpdateBtn").addEventListener("click",checkForUpdates);
+$("applyUpdateBtn").addEventListener("click",applyUpdate);
 $("diagBtn").addEventListener("click",()=>downloadFile("api/diagnostics","router-monitor-diagnostics.json"));
 $("exportConfigBtn").addEventListener("click",()=>downloadFile("api/config/export","router-monitor-config.json"));
 

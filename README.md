@@ -1,4 +1,4 @@
-# router-monitor v1.5.2（免 Python 静态版）
+# router-monitor v1.5.3（免 Python 静态版）
 
 路由器状态监控面板，直接读取 Linux `/proc`、`/sys`、`iw`、DHCP/ARP 和 conntrack。提供五页签：**概览、网络、设备、历史与告警、运维**。
 
@@ -10,7 +10,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 
 > 预览图使用 `--demo` 演示数据渲染，只用于展示布局；正式启动不会生成演示数据。
 
-## v1.5.0 / v1.5.1 / v1.5.2 新增内容
+## v1.5.0 / v1.5.1 / v1.5.2 / v1.5.3 新增内容
 
 - 新增 **WAN 质量探测**：TCP 延迟、抖动、丢包、DNS 解析耗时；探测目标和间隔可配置。
 - 新增 **网络页**：WAN 状态、断开原因、协商速率、IPv4、conntrack、全部网卡 RX/TX、包数、错误/丢包、MTU、MAC、桥接关系和链路状态。
@@ -22,6 +22,8 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 - 更新器新增 **持久化备份和手动回滚**。更新前自动保存二进制、网页、启动器、更新器和版本文件；启动或健康检查失败会自动回滚。
 - v1.5.1 修复 jsDelivr `@latest` 缓存旧版本导致“检查不到更新”的问题：更新器会先读取 jsDelivr 版本目录，并用 GitHub raw 的 `main/VERSION` 兜底，再切换到不可变的 `@<版本号>` 下载。
 - v1.5.2 在版本发现阶段增加 GitHub `tags.atom` / `releases.atom` 兜底；即使 jsDelivr 版本目录和 GitHub raw 都还在缓存旧版本，也能立即发现刚发布的标签并从不可变地址下载。
+- v1.5.3 在运维页加入 **检查更新 / 立即更新** 按钮，更新完成后网页自动刷新，不再需要每次 SSH 手动执行命令。
+- 修复趋势图画布在每次定时刷新后把已放大的像素高度再次乘 DPR、导致内存卡片和图表区域随时间不断变长的问题。
 - **SWAP 未配置**时显示“未配置（仅用物理内存）”，不再显示空白进度条。
 - 存储列表固定 **`/tmp` 在 `/mnt` 上方，并将 `/mnt` 置底**。
 - 大屏布局铺满可用宽度；首行 CPU、内存、系统信息等宽等高，移动端表格只在自身容器内横向滚动。
@@ -100,25 +102,30 @@ http://192.168.31.1:8091/
 
 路由器只读取 `VERSION`、`SHA256SUMS`、二进制、网页和脚本，不需要在路由器里保存 GitHub 密码或 Token，也不需要 Python。更新只需要 `curl`（或可用的 `wget`）和一个 SHA-256 工具。
 
-### 第一次从旧版升级
+### 从 v1.5.2 升级到 v1.5.3
 
-如果当前是 v1.4.7、v1.4.x 或更早版本，在路由器 SSH 里执行一次：
-
-```sh
-curl -fsSL -o /tmp/router-monitor-update.sh \
-  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.2/update.sh
-sh /tmp/router-monitor-update.sh \
-  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.2
-```
-
-这条命令会把本机升级到 v1.5.2，同时安装新的启动器、更新器和网页。之后可以只用：
+如果当前是 v1.5.2，在路由器 SSH 里执行一次：
 
 ```sh
-sh /data/router-monitor-start.sh update --check
 sh /data/router-monitor-start.sh update
 ```
 
-如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.5.2` 改成 `@latest`。
+v1.5.2 更新器已经包含 GitHub Atom 版本兜底，应能直接发现 `v1.5.3`。如果网络节点缓存了旧版本，再使用固定标签：
+
+```sh
+curl -fsSL -o /tmp/router-monitor-update.sh \
+  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.3/update.sh
+sh /tmp/router-monitor-update.sh \
+  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.3
+```
+
+这条命令会把本机升级到 v1.5.3，同时安装新的启动器、更新器和网页。升级后打开“运维”页即可使用网页按钮：
+
+1. 点击“检查更新”确认远端版本。
+2. 点击“立即更新”下载、校验并自动重启服务。
+3. 更新成功后页面会自动刷新；失败时会自动回滚并显示原因。
+
+如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.5.3` 改成 `@latest`。
 
 ### 检查更新
 
@@ -154,7 +161,7 @@ sh /data/router-monitor/update.sh --list-backups
 sh /data/router-monitor/update.sh --rollback
 
 # 回滚到指定备份
-sh /data/router-monitor/update.sh --rollback --backup 20261203-001234-1.4.7-to-1.5.2
+sh /data/router-monitor/update.sh --rollback --backup 20261203-001234-1.5.2-to-1.5.3
 ```
 
 ### 更新流程
@@ -202,7 +209,8 @@ sh /data/router-monitor/update.sh --rollback --backup 20261203-001234-1.4.7-to-1
 
 ### 运维
 
-- 更新历史和版本号。
+- 网页内“检查更新 / 立即更新”；检查到新版本后一键完成下载、校验、重启和自动刷新。
+- 显示当前版本、远端版本、更新状态、更新历史和更新器日志尾部。
 - 选择持久化备份并回滚。
 - 查看日志尾部（口令、通知密钥和 Webhook 会脱敏）。
 - 下载诊断包（配置安全字段、系统、磁盘、网络、WAN 质量、Wi-Fi、设备、告警、更新历史和日志尾部）。
