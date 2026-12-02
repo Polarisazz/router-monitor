@@ -1,4 +1,4 @@
-# router-monitor v1.4.6（免 Python 静态版）
+# router-monitor v1.4.7（免 Python 静态版）
 
 路由器状态监控面板，直接读取 Linux `/proc` 与 `/sys`，提供 CPU、内存、存储、网卡链路与吞吐、进程、温度、连接追踪和 3 分钟趋势图。
 
@@ -10,6 +10,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 
 ## 本次关键变化
 
+- v1.4.7 修复 ARM 路由器 CPU 型号识别：优先读取 device-tree compatible/model，识别 Qualcomm IPQ9574 等 SoC；无法识别时回退到架构与核心数，不再显示 `unknown`。SWAP 未配置时显示“未配置（仅用物理内存）”并隐藏空进度条；存储列表把 `/tmp` 固定放在 `/mnt` 之前，并将 `/mnt` 置底。
 - v1.4.6 流量明细默认展开，移除“明细/收起”按钮；更新器在下载阶段也会在 fastly、gcore、cdn 和 GitHub raw 之间自动切换，单个节点大文件连接被重置时仍可继续。
 - v1.4.5 更新器会同时探测 jsDelivr 的 fastly、gcore、cdn 节点，取最高版本后再切换到 `@<版本号>` 的不可变地址下载，避免单个节点缓存旧版。
 - v1.4.4 更新源改用 jsDelivr 的 `@latest` 别名，不再读取可能长期缓存的 `@main` 分支。
@@ -104,21 +105,21 @@ http://192.168.31.1:8091/
 
 ```sh
 wget -qO /tmp/router-monitor-update.sh \
-  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.6/update.sh
+  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.7/update.sh
 sh /tmp/router-monitor-update.sh \
-  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.6
+  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.7
 ```
 
 如果固件没有 `wget`，把第一行换成：
 
 ```sh
 curl -fsSL -o /tmp/router-monitor-update.sh \
-  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.6/update.sh
+  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.7/update.sh
 sh /tmp/router-monitor-update.sh \
-  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.6
+  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.4.7
 ```
 
-这条命令会直接把 v1.2.0 升到最新版（当前 v1.4.6），安装新的启动器和更新器，之后就可以只用 `sh /data/router-monitor-start.sh update`。
+这条命令会直接把 v1.2.0 升到最新版（当前 v1.4.7），安装新的启动器和更新器，之后就可以只用 `sh /data/router-monitor-start.sh update`。
 
 检查是否有新版本：
 

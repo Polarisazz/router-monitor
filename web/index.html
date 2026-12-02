@@ -300,8 +300,8 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px}
         <span><i style="background:#223042"></i>空闲 <b id="lgFree">-</b></span>
       </div>
       <div class="swap">
-        <div class="lab"><span>Swap 交换分区</span><span id="swapTxt">-</span></div>
-        <div class="track2"><i id="swapBar" style="width:0%"></i></div>
+        <div class="lab"><span>Swap 交换区</span><span id="swapTxt">-</span></div>
+        <div class="track2" id="swapTrack"><i id="swapBar" style="width:0%"></i></div>
       </div>
       <div class="sparkwrap">
         <div class="lab"><span>内存占用（近 3 分钟）</span><span id="memPctNow">-</span></div>
@@ -376,7 +376,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px}
     </section>
   </div>
 
-  <footer>router-monitor v<span id="ver">1.4.6</span> · 零依赖静态版 · 数据直接来自 /proc</footer>
+  <footer>router-monitor v<span id="ver">1.4.7</span> · 零依赖静态版 · 数据直接来自 /proc</footer>
 </div>
 
 <script>
@@ -530,7 +530,9 @@ function render(d){
   bar.style.stroke = pct>=90? "#f87171" : (pct>=75? "#fbbf24" : "url(#cpuGrad)");
   $("cpuPct").textContent = pct.toFixed(0)+"%";
   $("cpuPct").style.color = pct>=90? "var(--red)" : (pct>=75?"var(--amber)":"var(--txt)");
-  $("cpuModel").textContent = cpu.model || "-";
+  const cpuModelRaw=String(cpu.model||"").trim();
+  const cpuModelText=(cpuModelRaw && cpuModelRaw.toLowerCase()!=="unknown")?cpuModelRaw:((cpu.count||0)?((cpu.count)+" 核 · 型号未暴露"):"型号未暴露");
+  $("cpuModel").textContent = cpuModelText;
   const cores = cpu.per_core||[];
   const coresEl = $("cores"); coresEl.innerHTML="";
   cores.forEach((c,i)=>{
@@ -559,9 +561,17 @@ function render(d){
   $("lgUsed").textContent=fmtBytes(su);
   $("lgCache").textContent=fmtBytes(sc);
   $("lgFree").textContent=fmtBytes(sf);
-  $("swapTxt").textContent = mem.swap_total? (fmtBytes(mem.swap_used)+" / "+fmtBytes(mem.swap_total)+"  "+(mem.swap_percent||0).toFixed(0)+"%") : "未启用";
-  $("swapBar").style.width=(mem.swap_percent||0)+"%";
-  $("swapBar").style.background = (mem.swap_percent||0)>=80?'linear-gradient(90deg,#b91c1c,#f87171)':'linear-gradient(90deg,#6d28d9,#a78bfa)';
+  const swapTotal=Number(mem.swap_total||0), swapUsed=Number(mem.swap_used||0), swapPct=Number(mem.swap_percent||0);
+  if(swapTotal>0){
+    $("swapTxt").textContent = fmtBytes(swapUsed)+" / "+fmtBytes(swapTotal)+"  "+swapPct.toFixed(0)+"%";
+    $("swapTrack").style.display="";
+    $("swapBar").style.width=Math.min(100,swapPct)+"%";
+    $("swapBar").style.background = swapPct>=80?'linear-gradient(90deg,#b91c1c,#f87171)':'linear-gradient(90deg,#6d28d9,#a78bfa)';
+  }else{
+    $("swapTxt").textContent = "未配置（仅用物理内存）";
+    $("swapTrack").style.display="none";
+    $("swapBar").style.width="0%";
+  }
   $("memPctNow").textContent=(mem.percent||0).toFixed(0)+"%";
 
   // Disk
@@ -636,7 +646,7 @@ function render(d){
     ["主机名", sys.hostname||"-"],
     ["型号", sys.model||"-"],
     ["内核 / 架构", (sys.kernel||"-")+" / "+(sys.arch||"-")],
-    ["CPU", cpu.model||"-"],
+    ["CPU", cpuModelText],
     ["核心数", (cpu.count||"-")+" 核"],
     ["运行时", sys.runtime || (sys.python ? "Python "+sys.python : "-")],
     ["运行时长", fmtUptime(sys.uptime)],
