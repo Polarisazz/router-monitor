@@ -1,6 +1,6 @@
-# router-monitor v1.3.0（免 Python 静态版）
+# router-monitor v1.4.0（免 Python 静态版）
 
-路由器状态监控面板，直接读取 Linux `/proc` 与 `/sys`，提供 CPU、内存、存储、网卡、进程、温度和 3 分钟趋势图。
+路由器状态监控面板，直接读取 Linux `/proc` 与 `/sys`，提供 CPU、内存、存储、网卡链路与吞吐、进程、温度、连接追踪和 3 分钟趋势图。
 
 这一版改为 **Go 静态二进制**，不再依赖 Python、`python3`、opkg、pip、LuCI、CDN 或前端构建工具。适合小米路由器 RC06（IPQ9574 / aarch64 / OpenWrt 18.06）这类系统。
 
@@ -10,6 +10,8 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 
 ## 本次关键变化
 
+- v1.4.0 大屏布局改为三列等宽：第一行 CPU / 内存 / 系统信息，第二行 存储 / 流量 / 进程。
+- 网络卡片新增链路状态、协商速率、双工、MTU、MAC、桥接关系、错误/丢包增量和 conntrack 连接数；吞吐图改为上下行双线。
 - 新增 GitHub 手动更新：`sh /data/router-monitor-start.sh update`，后续更新不需要反复上传安装包。
 - 更新前校验 `VERSION` 与 SHA-256，升级失败或健康检查不通过时自动回滚到旧版本。
 - 更新文件先下载到 `/tmp`，避免占用 `/data` 仅剩的几 MB 空间；`config.json`、口令和日志全部保留。
@@ -109,7 +111,7 @@ curl -fsSL -o /tmp/router-monitor-update.sh \
   https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@main/update.sh
 ```
 
-这条命令会直接把 v1.2.0 升到 v1.3.0，安装新的启动器和更新器，之后就可以只用 `sh /data/router-monitor-start.sh update`。
+这条命令会直接把 v1.2.0 升到最新版（当前 v1.4.0），安装新的启动器和更新器，之后就可以只用 `sh /data/router-monitor-start.sh update`。
 
 检查是否有新版本：
 

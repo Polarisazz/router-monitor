@@ -56,12 +56,17 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;fl
   box-shadow:0 8px 26px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.03);
 }
 .card::before{content:"";position:absolute;inset:0 0 auto 0;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.10),transparent)}
-.card.cpu{grid-column:span 7}
-.card.mem{grid-column:span 5}
+.card.cpu{grid-column:span 4}
+.card.mem{grid-column:span 4}
+.card.sys{grid-column:span 4}
 .card.disk{grid-column:span 4}
 .card.net{grid-column:span 4}
-.card.sys{grid-column:span 4}
-.card.proc{grid-column:span 12}
+.card.proc{grid-column:span 4}
+@media(max-width:1280px){
+  .card.cpu{grid-column:span 12}
+  .card.mem,.card.sys,.card.disk,.card.net{grid-column:span 6}
+  .card.proc{grid-column:span 12}
+}
 @media(max-width:1000px){.card{grid-column:span 12!important}}
 
 .chead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;min-width:0}
@@ -123,9 +128,25 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;fl
 .net-total .n .v small{font-size:11px;color:var(--dim);font-weight:500;margin-left:3px}
 .ifaces{display:flex;flex-direction:column;gap:9px}
 .iface{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;font-size:12px;min-width:0}
-.iface .nm{font-weight:650;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.iface .nm{display:flex;align-items:center;gap:5px;font-weight:650;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap}
+.iface .nm .iname{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.iface .nm .ip{min-width:0;color:var(--dim2);font-size:11px;font-weight:400;overflow:hidden;text-overflow:ellipsis}
+.iface .tag{font-size:9.5px;line-height:1;padding:2px 4px;border-radius:4px;background:rgba(34,211,238,.12);color:var(--cyan);border:1px solid rgba(34,211,238,.25);font-weight:600;flex:0 0 auto}
+.iface .spd{font-size:10px;color:var(--dim2);font-weight:500;flex:0 0 auto}
+.iface .delta{font-size:10px;padding:1px 4px;border-radius:4px;background:rgba(248,113,113,.14);color:var(--red);font-weight:700;flex:0 0 auto}
 .iface .rx,.iface .tx{display:flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums;color:var(--dim);justify-content:flex-end}
 .iface .arw{font-size:11px}
+.sdot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:0 0 auto;background:var(--dim2)}
+.sdot.up{background:var(--green);box-shadow:0 0 0 3px rgba(52,211,153,.12)}
+.sdot.down{background:var(--red)}
+.sdot.unknown{background:var(--amber)}
+.wanstat{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.net-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--dim2);margin-top:10px}
+.net-foot .ct{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.net-foot .ctbar{width:52px;height:5px;border-radius:99px;background:#1b2634;overflow:hidden}
+.net-foot .ctbar > i{display:block;height:100%;background:var(--blue)}
+.net-foot .ctbar.warn > i{background:var(--amber)}
+.net-foot .ctbar.bad > i{background:var(--red)}
 .net-tools{display:flex;align-items:center;gap:8px;min-width:0}
 .linkbtn{
   border:1px solid var(--line2);background:var(--panel2);color:var(--dim);
@@ -139,6 +160,8 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;fl
 .net-detail th{padding:6px 8px}
 .net-detail .bad{color:var(--red);font-weight:650}
 .net-more{font-size:11px;color:var(--dim2);margin-top:7px}
+.chartkey{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:var(--dim2)}
+.chartkey i{width:8px;height:8px;border-radius:2px;display:inline-block;margin-left:5px}
 
 /* Process table */
 .tabs{display:flex;gap:6px}
@@ -289,6 +312,14 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px}
       </div>
     </section>
 
+    <!-- System -->
+    <section class="card sys">
+      <div class="chead">
+        <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span>系统信息</div>
+      </div>
+      <div class="syslist" id="sysList"></div>
+    </section>
+
     <!-- Storage -->
     <section class="card disk">
       <div class="chead">
@@ -312,28 +343,21 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px}
         <div class="n"><div class="k" id="txLabel">↑ 上行速率</div><div class="v" id="txRate" style="color:var(--pink)">-</div></div>
       </div>
       <div class="ifaces" id="ifaces"></div>
+      <div class="net-foot" id="netFoot"></div>
       <div class="net-more" id="netMore"></div>
       <div class="net-detail" id="netDetail" hidden>
         <div class="net-detail-h">累计流量、数据包与错误（自接口计数重置以来）</div>
         <div class="proc-wrap">
           <table>
-            <thead><tr><th>接口</th><th class="num">累计接收</th><th class="num">累计发送</th><th class="num">包 RX / TX</th><th class="num">错误 RX / TX</th><th class="num">丢包 RX / TX</th></tr></thead>
+            <thead><tr><th>接口</th><th>链路</th><th class="num">累计接收</th><th class="num">累计发送</th><th class="num">包 RX / TX</th><th class="num">错误 RX / TX</th><th class="num">丢包 RX / TX</th></tr></thead>
             <tbody id="netDetailBody"></tbody>
           </table>
         </div>
       </div>
       <div class="sparkwrap">
-        <div class="lab"><span id="netChartLabel">吞吐（近 3 分钟）</span><span id="netTot">-</span></div>
+        <div class="lab"><span id="netChartLabel">吞吐（近 3 分钟）</span><span class="chartkey"><i style="background:var(--blue)"></i>下行<i style="background:var(--pink)"></i>上行</span></div>
         <canvas class="spark" id="sparkNet" height="46"></canvas>
       </div>
-    </section>
-
-    <!-- System -->
-    <section class="card sys">
-      <div class="chead">
-        <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span>系统信息</div>
-      </div>
-      <div class="syslist" id="sysList"></div>
     </section>
 
     <!-- Processes -->
@@ -356,7 +380,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px}
     </section>
   </div>
 
-  <footer>router-monitor v<span id="ver">1.3.0</span> · 零依赖静态版 · 数据直接来自 /proc</footer>
+  <footer>router-monitor v<span id="ver">1.4.0</span> · 零依赖静态版 · 数据直接来自 /proc</footer>
 </div>
 
 <script>
@@ -388,6 +412,12 @@ function fmtBytes(n, perSec){
   while(Math.abs(n)>=1024 && i<u.length-1){n/=1024;i++;}
   const v = (i===0? Math.round(n) : n.toFixed(n<10?2:1));
   return v+" "+u[i]+(perSec?"/s":"");
+}
+function fmtLinkSpeed(mbps){
+  const v=Number(mbps||0);
+  if(!v) return "";
+  if(v>=1000) return (v/1000).toFixed(v%1000?1:0)+"G";
+  return Math.round(v)+"M";
 }
 function fmtUptime(s){
   s=Math.round(s||0); const d=Math.floor(s/86400); s-=d*86400;
@@ -442,6 +472,41 @@ function drawSpark(cv, data, color){
   ctx.strokeStyle=color; ctx.lineWidth=2; ctx.lineJoin="round"; ctx.stroke();
   ctx.lineTo(x(n-1),h-pad); ctx.lineTo(x(0),h-pad); ctx.closePath();
   ctx.fillStyle=hexA(color,0.16); ctx.fill();
+}
+function drawNetSpark(cv, points){
+  const dpr = window.devicePixelRatio||1;
+  if(!cv._cssH) cv._cssH = Number(cv.getAttribute("height")) || 46;
+  const h = cv._cssH;
+  const w = cv.clientWidth;
+  cv.style.height = h+"px";
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){
+    cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
+  }
+  const ctx=cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  const data=points||[];
+  if(data.length<2) return;
+  let max=0;
+  data.forEach(p=>{ max=Math.max(max, Number(p.rx||0), Number(p.tx||0)); });
+  max=Math.max(max*1.15,1);
+  const n=data.length, pad=2;
+  const x=(i)=>pad + (w-2*pad)*i/(n-1);
+  const y=(v)=>h-pad - (h-2*pad)*(Number(v||0)/max);
+  ctx.strokeStyle="rgba(255,255,255,.05)"; ctx.lineWidth=1;
+  for(let g=1;g<=3;g++){const yy=pad+(h-2*pad)*g/4;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w,yy);ctx.stroke();}
+  const area=(key,color)=>{
+    ctx.beginPath(); ctx.moveTo(x(0),h-pad);
+    for(let i=0;i<n;i++) ctx.lineTo(x(i),y(data[i][key]));
+    ctx.lineTo(x(n-1),h-pad); ctx.closePath();
+    ctx.fillStyle=hexA(color,0.10); ctx.fill();
+  };
+  const line=(key,color)=>{
+    ctx.beginPath(); ctx.moveTo(x(0),y(data[0][key]));
+    for(let i=1;i<n;i++) ctx.lineTo(x(i),y(data[i][key]));
+    ctx.strokeStyle=color; ctx.lineWidth=2; ctx.lineJoin="round"; ctx.stroke();
+  };
+  area("rx","#38bdf8"); area("tx","#f472b6");
+  line("rx","#38bdf8"); line("tx","#f472b6");
 }
 function hexA(hex,a){
   if(hex[0]!=="#") return "rgba(34,211,238,"+a+")";
@@ -527,21 +592,45 @@ function render(d){
   $("txLabel").textContent = wanScope? "↑ WAN 上行速率" : "↑ 上行速率";
   $("rxRate").textContent = fmtBytes(rxPrimary,true);
   $("txRate").textContent = fmtBytes(txPrimary,true);
-  $("wanIf").textContent = net.wan? ("WAN: "+net.wan) : "WAN: 未识别";
+  const wanState=(net.wan_state||"unknown").toLowerCase();
+  const wanStateCls=wanState==="up"?"up":(wanState==="down"?"down":"unknown");
+  const wanStateTxt=!net.wan?"未识别":(wanState==="up"?"已连接":(wanState==="down"?"未连接":"状态未知"));
+  const wanSpeed=fmtLinkSpeed(net.wan_speed_mbps);
+  $("wanIf").innerHTML = '<span class="wanstat"><i class="sdot '+wanStateCls+'"></i>'
+    +(net.wan?("WAN: "+esc(net.wan)):"WAN: 未识别")
+    +(net.wan?(' <span style="color:var(--dim2)">· '+wanStateTxt+(wanSpeed?(" "+wanSpeed):"")+'</span>'):"")
+    +'</span>';
   const ifs = net.interfaces||[];
   const ie=$("ifaces"); ie.innerHTML="";
   ifs.slice(0,6).forEach(it=>{
     const ipVal = net.ipv4&&net.ipv4[it.name];
-    const ip=ipVal?(" <span style='color:var(--dim2)'>"+esc(ipVal.split("/")[0])+"</span>"):"";
+    const ip=ipVal?('<span class="ip">'+esc(ipVal.split("/")[0])+'</span>'):"";
+    const st=(it.state||"unknown").toLowerCase();
+    const scls=st==="up"?"up":(st==="down"?"down":"unknown");
+    const tag=it.name===net.wan?'<span class="tag">WAN</span>':(it.kind==="wifi"?'<span class="tag" style="background:rgba(167,139,250,.12);color:var(--violet);border-color:rgba(167,139,250,.28)">WiFi</span>':"");
+    const speed=it.speed_mbps?('<span class="spd">'+fmtLinkSpeed(it.speed_mbps)+'</span>'):"";
+    const bad=Number(it.rx_errors_delta||0)+Number(it.tx_errors_delta||0)+Number(it.rx_dropped_delta||0)+Number(it.tx_dropped_delta||0);
+    const delta=bad?('<span class="delta" title="本次采样新增错误/丢包">+'+fmtCount(bad)+'</span>'):"";
     const el=document.createElement("div"); el.className="iface";
-    el.innerHTML='<span class="nm">'+esc(it.name)+ip+'</span>'
+    el.title=[it.kind,it.state,it.speed_mbps?fmtLinkSpeed(it.speed_mbps):"",it.duplex,it.mtu?("MTU "+it.mtu):"",it.mac,it.master?("桥接 "+it.master):""].filter(Boolean).join(" · ");
+    el.innerHTML='<span class="nm"><i class="sdot '+scls+'"></i><span class="iname">'+esc(it.name)+'</span>'+tag+speed+ip+delta+'</span>'
       +'<span class="rx"><span class="arw" style="color:var(--blue)">↓</span>'+fmtBytes(it.rx_rate,true)+'</span>'
       +'<span class="arw" style="color:var(--pink)">↑</span>'
       +'<span class="tx">'+fmtBytes(it.tx_rate,true)+'</span>';
     ie.appendChild(el);
   });
+  const cnt=Number(net.conntrack_count||0), cmax=Number(net.conntrack_max||0);
+  let foot='<span class="ct">'+ifs.length+' 个接口</span>';
+  if(cmax>0){
+    const p=Math.min(100,100*cnt/cmax);
+    const cls=p>=95?"bad":(p>=80?"warn":"");
+    foot+='<span class="ct">连接追踪 <b style="color:var(--txt)">'+fmtCount(cnt)+' / '+fmtCount(cmax)+'</b>'
+      +'<span class="ctbar '+cls+'"><i style="width:'+p+'%"></i></span></span>';
+  }else if(cnt>0){
+    foot+='<span class="ct">连接追踪 <b style="color:var(--txt)">'+fmtCount(cnt)+'</b></span>';
+  }
+  $("netFoot").innerHTML=foot;
   $("netMore").textContent = ifs.length>6 ? ("另有 "+(ifs.length-6)+" 个接口，点击“明细”查看累计流量与错误。") : "";
-  $("netTot").textContent = "↓"+fmtBytes(rxPrimary,true)+"  ↑"+fmtBytes(txPrimary,true);
   $("netChartLabel").textContent = wanScope? "WAN 吞吐（近 3 分钟）" : "总吞吐（近 3 分钟）";
   renderNetDetail(net);
 
@@ -568,8 +657,7 @@ function render(d){
   const h=d.history||{};
   drawSpark($("sparkCpu"), h.cpu||[], "#22d3ee");
   drawSpark($("sparkMem"), h.mem||[], "#a78bfa");
-  const netSeries=(h.net||[]).map(x=>Math.max(x.rx,x.tx));
-  drawSpark($("sparkNet"), netSeries, "#38bdf8");
+  drawNetSpark($("sparkNet"), h.net||[]);
   if(h.cpu&&h.cpu.length) $("cpuMax").textContent="峰值 "+Math.max.apply(null,h.cpu).toFixed(0)+"%";
 
   $("dot").className="dot";
@@ -606,13 +694,22 @@ function renderNetDetail(net){
     const tr=document.createElement("tr");
     const ipVal=net.ipv4&&net.ipv4[it.name];
     addCell(tr,(it.name||"-")+(ipVal?("  "+(ipVal.split("/")[0]||"")):""));
+    const link=[it.state||"-", it.speed_mbps?fmtLinkSpeed(it.speed_mbps):"", (it.duplex&&it.duplex!=="unknown")?it.duplex:""].filter(Boolean).join(" · ");
+    addCell(tr,link,it.state==="down"?"bad":"");
     addCell(tr,fmtBytes(it.rx_bytes),"num");
     addCell(tr,fmtBytes(it.tx_bytes),"num");
     addCell(tr,fmtCount(it.rx_packets)+" / "+fmtCount(it.tx_packets),"num");
     const errs=Number(it.rx_errors||0)+Number(it.tx_errors||0);
-    addCell(tr,Number(it.rx_errors||0)+" / "+Number(it.tx_errors||0),"num"+(errs?" bad":""));
+    const errDelta=Number(it.rx_errors_delta||0)+Number(it.tx_errors_delta||0);
+    let errText=Number(it.rx_errors||0)+" / "+Number(it.tx_errors||0);
+    if(errDelta) errText+="  (+"+errDelta+")";
+    addCell(tr,errText,"num"+(errs||errDelta?" bad":""));
     const drops=Number(it.rx_dropped||0)+Number(it.tx_dropped||0);
-    addCell(tr,Number(it.rx_dropped||0)+" / "+Number(it.tx_dropped||0),"num"+(drops?" bad":""));
+    const dropDelta=Number(it.rx_dropped_delta||0)+Number(it.tx_dropped_delta||0);
+    let dropText=Number(it.rx_dropped||0)+" / "+Number(it.tx_dropped||0);
+    if(dropDelta) dropText+="  (+"+dropDelta+")";
+    addCell(tr,dropText,"num"+(drops||dropDelta?" bad":""));
+    tr.title=[it.mac?("MAC "+it.mac):"",it.mtu?("MTU "+it.mtu):"",it.master?("桥接 "+it.master):""].filter(Boolean).join(" · ");
     tb.appendChild(tr);
   });
 }
@@ -699,7 +796,7 @@ document.querySelectorAll(".tab").forEach(t=>{
     if(last) renderProcs(last.processes||{});
   });
 });
-window.addEventListener("resize", ()=>{ if(last){ const h=last.history||{}; drawSpark($("sparkCpu"),h.cpu||[],"#22d3ee"); drawSpark($("sparkMem"),h.mem||[],"#a78bfa"); drawSpark($("sparkNet"),(h.net||[]).map(x=>Math.max(x.rx,x.tx)),"#38bdf8"); }});
+window.addEventListener("resize", ()=>{ if(last){ const h=last.history||{}; drawSpark($("sparkCpu"),h.cpu||[],"#22d3ee"); drawSpark($("sparkMem"),h.mem||[],"#a78bfa"); drawNetSpark($("sparkNet"),h.net||[]); }});
 
 tick();
 setInterval(tick, REFRESH);
