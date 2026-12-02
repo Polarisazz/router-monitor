@@ -88,7 +88,17 @@ else
   "bind": "0.0.0.0",
   "port": $RM_PORT,
   "token": "",
-  "interval": 1.0
+  "interval": 1.0,
+  "probe_target": "223.5.5.5:443",
+  "probe_dns_name": "www.baidu.com",
+  "probe_interval_seconds": 20,
+  "alert_temp_c": 85,
+  "alert_disk_percent": 90,
+  "alert_conntrack_percent": 90,
+  "telegram_token": "",
+  "telegram_chat_id": "",
+  "ntfy_url": "",
+  "webhook_url": ""
 }
 EOF
     say "已生成配置：$DEST/config.json（端口 $RM_PORT）"

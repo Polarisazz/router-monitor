@@ -46,7 +46,7 @@ try {
     $remoteDir = "/tmp/$remoteName"
 
     Write-Host "============================================================" -ForegroundColor Cyan
-    Write-Host "  router-monitor v1.4.7 免 Python 部署"
+    Write-Host "  router-monitor v1.5.0 免 Python 部署"
     Write-Host "  本机目录  : $folder"
     Write-Host "  目标路由器: $RouterIp"
     Write-Host "  访问端口  : $Port"
@@ -110,6 +110,7 @@ try {
     Write-Host "状态：ssh root@$RouterIp  sh /data/router-monitor-start.sh status"
     Write-Host "日志：/data/router-monitor/monitor.log"
     Write-Host "检查更新：ssh 后执行 sh /data/router-monitor-start.sh update --check"
+    Write-Host "回滚：ssh 后执行 sh /data/router-monitor-start.sh update --rollback"
     Write-Host "挂到 80 端口：ssh 后执行 sh /data/router-monitor/enable-ui.sh"
     Write-Host "卸载：sh /data/router-monitor/uninstall.sh"
     exit 0

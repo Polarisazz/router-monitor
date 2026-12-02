@@ -150,7 +150,7 @@ case "$ACTION" in
         exec sh "$DEST/update.sh" "$@"
         ;;
     *)
-        echo "用法：sh $0 {start|stop|restart|status|update [--check|--force]}" >&2
+        echo "用法：sh $0 {start|stop|restart|status|update [--check|--force|--rollback|--list-backups]}" >&2
         exit 2
         ;;
 esac

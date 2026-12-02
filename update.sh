@@ -1,10 +1,11 @@
 #!/bin/sh
-# router-monitor 手动更新器
+# router-monitor 手动更新 / 回滚器
 #
 #   sh /data/router-monitor/update.sh
 #   sh /data/router-monitor/update.sh --check
-#   sh /data/router-monitor/update.sh --force
-#   sh /data/router-monitor/update.sh --base http://192.168.31.2:8000
+#   sh /data/router-monitor/update.sh --list-backups
+#   sh /data/router-monitor/update.sh --rollback
+#   sh /data/router-monitor/update.sh --rollback --backup 20261202-120000-1.4.7-to-1.5.0
 #
 # 更新源目录必须包含：
 #   VERSION
@@ -14,32 +15,53 @@
 #   router-monitor-start.sh
 #   web/index.html
 #
-# 新文件全部先下载并校验到 /tmp，确认可用后才停服替换；
-# 启动或健康检查失败会自动恢复到上一版本。
+# 更新前会把当前版本持久化备份到 $DEST/backups/，至少保留：
+#   router-monitor、web/index.html、update.sh、
+#   router-monitor-start.sh、VERSION
+#
+# 新文件先下载并校验到 /tmp，确认可用后才停服替换；
+# 启动或健康检查失败会自动恢复到持久化备份。
 set -u
 
 PATH="/usr/sbin:/usr/bin:/sbin:/bin:/opt/bin:/opt/usr/bin:$PATH"
 export PATH
+umask 022
 
 DEST="${ROUTER_MONITOR_DIR:-/data/router-monitor}"
 START="${ROUTER_MONITOR_START:-/data/router-monitor-start.sh}"
 BIN="$DEST/router-monitor"
 CONF="$DEST/update.conf"
+VERSION_FILE="$DEST/VERSION"
+BACKUP_ROOT="$DEST/backups"
+HISTORY_FILE="$DEST/update-history.jsonl"
 DEFAULT_UPDATE_BASE="https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@latest"
+
 LOCAL_VER=""
 REMOTE_VER=""
 BASE=""
 CLI_BASE=""
+CONFIG_BASE=""
 CANDIDATE_BASES=""
 ACTION="update"
+BACKUP_SELECT=""
 FORCE=0
 WORK=""
+HASH_MODE=""
+PERSIST_BACKUP=""
 SERVICE_STOPPED=0
-INSTALL_STARTED=0
+HEALTH_PORT=""
 
 say() { echo "[router-monitor] $*"; }
 warn() { echo "[router-monitor] 警告：$*" >&2; }
 die() { echo "[router-monitor][错误] $*" >&2; exit 1; }
+
+valid_backup_name() {
+    case "$1" in
+        ''|.|..) return 1 ;;
+        */*|*\\*|*' '*|*[!A-Za-z0-9._-]*) return 1 ;;
+    esac
+    return 0
+}
 
 append_candidate_base() {
     [ -n "$1" ] || return 0
@@ -71,13 +93,20 @@ usage() {
     cat <<EOF
 用法：sh $0 [选项]
 
-  --check          只检查更新，不安装
-  --force          即使版本号相同也重新安装
-  --base URL       临时指定更新源（覆盖 update.conf / RM_UPDATE_BASE）
-  -h, --help       显示帮助
+  --check                  只检查更新，不安装
+  --force                  即使版本号相同也重新安装
+  --base URL               临时指定更新源（覆盖 update.conf / RM_UPDATE_BASE）
+  --rollback               回滚到最近一次持久化备份
+  --rollback --backup NAME 回滚到指定备份
+  --backup NAME            等价于 --rollback --backup NAME
+  --list-backups           列出本机持久化备份
+  -h, --help               显示帮助
 
 更新源也可写入 $CONF：
   UPDATE_BASE="$DEFAULT_UPDATE_BASE"
+
+持久化备份目录：
+  $BACKUP_ROOT
 EOF
 }
 
@@ -91,6 +120,22 @@ while [ "$#" -gt 0 ]; do
             CLI_BASE="$1"
             ;;
         --base=*) CLI_BASE="${1#--base=}" ;;
+        --rollback) ACTION="rollback" ;;
+        --rollback=*)
+            ACTION="rollback"
+            BACKUP_SELECT="${1#--rollback=}"
+            ;;
+        --backup)
+            shift
+            [ "$#" -gt 0 ] || die "--backup 后缺少备份名称"
+            ACTION="rollback"
+            BACKUP_SELECT="$1"
+            ;;
+        --backup=*)
+            ACTION="rollback"
+            BACKUP_SELECT="${1#--backup=}"
+            ;;
+        --list-backups) ACTION="list-backups" ;;
         -h|--help) usage; exit 0 ;;
         *) die "未知参数：$1（使用 --help 查看用法）" ;;
     esac
@@ -102,36 +147,51 @@ if [ "$DEST" = "/data/router-monitor" ] \
     die "请使用 root 运行更新器"
 fi
 [ -d "$DEST" ] || die "找不到安装目录 $DEST"
-[ -x "$BIN" ] || die "找不到可执行文件 $BIN"
-[ -f "$DEST/config.json" ] || die "找不到配置 $DEST/config.json"
 
-migrate_update_conf
+list_backup_names() {
+    [ -d "$BACKUP_ROOT" ] || return 0
+    for DIR in "$BACKUP_ROOT"/*; do
+        [ -d "$DIR" ] || continue
+        [ -f "$DIR/router-monitor" ] || continue
+        [ -f "$DIR/VERSION" ] || continue
+        basename "$DIR"
+    done | sort -r
+}
 
-LOCAL_VER="$("$BIN" --version 2>/dev/null | head -n 1 | tr -d '\r\n')"
-[ -n "$LOCAL_VER" ] || die "无法读取本机版本号：$BIN --version"
-
-CONFIG_BASE=""
-if [ -f "$CONF" ]; then
-    # update.conf 由 root 管理，仅保存 UPDATE_BASE 等简单 shell 变量。
-    . "$CONF"
-    CONFIG_BASE="${UPDATE_BASE:-}"
+if [ "$ACTION" = "list-backups" ]; then
+    NAMES="$(list_backup_names)"
+    if [ -z "$NAMES" ]; then
+        say "暂无持久化备份。"
+        exit 0
+    fi
+    for NAME in $NAMES; do
+        VER="$(head -n 1 "$BACKUP_ROOT/$NAME/VERSION" 2>/dev/null | tr -d '\r\n ')"
+        [ -n "$VER" ] || VER="unknown"
+        printf '%s\t%s\n' "$NAME" "$VER"
+    done
+    exit 0
 fi
 
-BASE="${CLI_BASE:-${RM_UPDATE_BASE:-${CONFIG_BASE:-$DEFAULT_UPDATE_BASE}}}"
-BASE="${BASE%/}"
-case "$BASE" in
-    http://*|https://*) : ;;
-    *) die "更新源地址必须以 http:// 或 https:// 开头（当前：$BASE）" ;;
-esac
-case "$BASE" in
-    *REPLACE_ME*|*OWNER/REPO*)
-        die "尚未配置 GitHub 仓库地址，请编辑 $CONF 或使用 --base URL"
-        ;;
-esac
-case "$BASE" in
-    http://*) warn "当前使用未加密的 HTTP 更新源：$BASE" ;;
-esac
-CANDIDATE_BASES="$BASE"
+[ -f "$DEST/config.json" ] || die "找不到配置 $DEST/config.json"
+[ -f "$START" ] || die "找不到启动脚本 $START"
+
+read_local_version() {
+    V=""
+    if [ -x "$BIN" ]; then
+        V="$("$BIN" --version 2>/dev/null | head -n 1 | tr -d '\r\n')"
+    fi
+    if [ -z "$V" ] && [ -f "$VERSION_FILE" ]; then
+        V="$(head -n 1 "$VERSION_FILE" 2>/dev/null | tr -d '\r\n ')"
+    fi
+    printf '%s' "$V"
+}
+
+LOCAL_VER="$(read_local_version)"
+[ -n "$LOCAL_VER" ] || die "无法读取本机版本号"
+
+if [ "$ACTION" = "update" ] || [ "$ACTION" = "check" ]; then
+    [ -x "$BIN" ] || die "找不到可执行文件 $BIN"
+fi
 
 WORK="/tmp/router-monitor-update.$$"
 [ ! -e "$WORK" ] || die "临时目录已存在：$WORK"
@@ -141,6 +201,20 @@ cleanup() {
     [ -n "$WORK" ] && [ -d "$WORK" ] && rm -rf "$WORK"
 }
 trap cleanup 0 1 2 15
+
+http_get() {
+    URL="$1"
+    if command -v curl >/dev/null 2>&1; then
+        BODY="$(curl -fsS --http1.1 --connect-timeout 5 --max-time 12 \
+            -A "router-monitor-updater/$LOCAL_VER" "$URL" 2>/dev/null)" && {
+            printf '%s' "$BODY"
+            return 0
+        }
+    fi
+    if command -v wget >/dev/null 2>&1; then
+        wget -q -T 12 -O - "$URL" 2>/dev/null
+    fi
+}
 
 fetch_file() {
     REL="$1"
@@ -154,14 +228,14 @@ fetch_file() {
     DOWNLOAD_OK=0
     if command -v curl >/dev/null 2>&1; then
         if curl -fsSL --http1.1 --retry 2 --retry-delay 1 \
-            --connect-timeout 10 --max-time 120 \
-            -A "router-monitor-updater/$LOCAL_VER" -o "$OUT" "$URL"; then
+            --connect-timeout 10 --max-time 180 \
+            -A "router-monitor-updater/$LOCAL_VER" -o "$OUT" "$URL" 2>/dev/null; then
             DOWNLOAD_OK=1
         fi
     fi
     if [ "$DOWNLOAD_OK" != "1" ] && command -v wget >/dev/null 2>&1; then
         rm -f "$OUT"
-        if wget -q -T 20 -O "$OUT" "$URL"; then
+        if wget -q -T 30 -O "$OUT" "$URL" 2>/dev/null; then
             DOWNLOAD_OK=1
         fi
     fi
@@ -171,7 +245,6 @@ fetch_file() {
             || die "路由器缺少 curl 或 wget，无法下载更新"
         return 1
     fi
-
     if [ ! -s "$OUT" ]; then
         rm -f "$OUT"
         return 1
@@ -179,27 +252,21 @@ fetch_file() {
     return 0
 }
 
-http_get() {
-    if command -v wget >/dev/null 2>&1; then
-        wget -q -O - "$1" 2>/dev/null
-    elif command -v curl >/dev/null 2>&1; then
-        curl -fsS --connect-timeout 5 --max-time 10 "$1" 2>/dev/null
+detect_hash_tool() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        HASH_MODE="sha256sum"
+    elif command -v shasum >/dev/null 2>&1; then
+        HASH_MODE="shasum"
+    elif command -v openssl >/dev/null 2>&1; then
+        HASH_MODE="openssl"
+    else
+        HASH_MODE=""
     fi
 }
 
-HASH_MODE=""
-if command -v sha256sum >/dev/null 2>&1; then
-    HASH_MODE="sha256sum"
-elif command -v shasum >/dev/null 2>&1; then
-    HASH_MODE="shasum"
-elif command -v openssl >/dev/null 2>&1; then
-    HASH_MODE="openssl"
-else
-    die "缺少 SHA-256 校验工具（sha256sum/shasum/openssl），已中止更新"
-fi
-
 hash_file() {
     FILE="$1"
+    [ -n "$HASH_MODE" ] || return 1
     case "$HASH_MODE" in
         sha256sum) sha256sum "$FILE" 2>/dev/null | awk '{print $1}' ;;
         shasum) shasum -a 256 "$FILE" 2>/dev/null | awk '{print $1}' ;;
@@ -213,6 +280,7 @@ expected_hash() {
         {
             f=$2
             sub(/^\*/, "", f)
+            sub(/^\.\//, "", f)
             if (f == target) {
                 print $1
                 exit
@@ -239,6 +307,10 @@ download_verified() {
     OUT="$2"
     EXPECT="$(expected_hash "$REL")"
     [ -n "$EXPECT" ] || die "SHA256SUMS 中没有 $REL"
+    case "$EXPECT" in
+        *[!0-9a-fA-F]*|'') die "SHA256SUMS 中 $REL 的哈希格式不合法" ;;
+    esac
+    [ "${#EXPECT}" -eq 64 ] || die "SHA256SUMS 中 $REL 的哈希长度不合法"
     for CANDIDATE in $CANDIDATE_BASES; do
         BASE="$CANDIDATE"
         if ! fetch_file "$REL" "$OUT"; then
@@ -321,8 +393,262 @@ probe_update_mirrors() {
         say "更新节点已选定：$BASE（远端版本 $BEST_VER）"
     else
         warn "无法从 jsDelivr 多节点读取版本，回退到 $BASE"
+        CANDIDATE_BASES=""
+        for MIRROR in $MIRRORS; do
+            append_candidate_base "$MIRROR"
+        done
+        append_candidate_base "https://raw.githubusercontent.com/Polarisazz/router-monitor/main"
     fi
 }
+
+stop_service() {
+    if ! sh "$START" stop; then
+        return 1
+    fi
+    SERVICE_STOPPED=1
+    return 0
+}
+
+copy_current_to() {
+    OUT="$1"
+    mkdir -p "$OUT/web" || return 1
+    [ -f "$BIN" ] && { cp -p "$BIN" "$OUT/router-monitor" || return 1; }
+    [ -f "$DEST/web/index.html" ] && { cp -p "$DEST/web/index.html" "$OUT/web/index.html" || return 1; }
+    [ -f "$DEST/update.sh" ] && { cp -p "$DEST/update.sh" "$OUT/update.sh" || return 1; }
+    [ -f "$START" ] && { cp -p "$START" "$OUT/router-monitor-start.sh" || return 1; }
+    if [ -f "$VERSION_FILE" ]; then
+        cp -p "$VERSION_FILE" "$OUT/VERSION" || return 1
+    else
+        printf '%s\n' "$LOCAL_VER" > "$OUT/VERSION" || return 1
+    fi
+    return 0
+}
+
+backup_current() {
+    [ -d "$BACKUP_ROOT" ] || mkdir -p "$BACKUP_ROOT" || return 1
+    chmod 700 "$BACKUP_ROOT" 2>/dev/null || true
+    STAMP="$(date +%Y%m%d-%H%M%S 2>/dev/null || date +%s 2>/dev/null || echo 0)"
+    case "$STAMP" in
+        ''|*[!0-9A-Za-z-]*) STAMP="$(date +%s 2>/dev/null || echo 0)" ;;
+    esac
+    BASE_NAME="$STAMP-$LOCAL_VER-to-$REMOTE_VER"
+    NAME="$BASE_NAME"
+    N=1
+    while [ -e "$BACKUP_ROOT/$NAME" ]; do
+        NAME="$BASE_NAME-$N"
+        N=$((N + 1))
+    done
+    TARGET="$BACKUP_ROOT/$NAME"
+    mkdir -p "$TARGET/web" || return 1
+    chmod 700 "$TARGET" 2>/dev/null || true
+    if ! copy_current_to "$TARGET"; then
+        rm -rf "$TARGET" 2>/dev/null || true
+        return 1
+    fi
+    for REL in router-monitor web/index.html update.sh router-monitor-start.sh VERSION; do
+        if [ ! -f "$TARGET/$REL" ]; then
+            warn "当前版本缺少 $DEST/$REL，无法创建完整持久化备份"
+            rm -rf "$TARGET" 2>/dev/null || true
+            return 1
+        fi
+    done
+    NOW="$(date +%s 2>/dev/null || echo 0)"
+    cat > "$TARGET/manifest.json" <<EOF
+{"time":$NOW,"from":"$LOCAL_VER","to":"$REMOTE_VER","note":"更新前自动备份"}
+EOF
+    chmod 600 "$TARGET/manifest.json" 2>/dev/null || true
+    sync 2>/dev/null || true
+    PERSIST_BACKUP="$TARGET"
+    return 0
+}
+
+prune_backups() {
+    [ -d "$BACKUP_ROOT" ] || return 0
+    COUNT=0
+    for NAME in $(list_backup_names); do
+        COUNT=$((COUNT + 1))
+        [ "$COUNT" -le 2 ] && continue
+        rm -rf "$BACKUP_ROOT/$NAME" 2>/dev/null || true
+    done
+}
+
+install_file() {
+    SRC="$1"
+    DST="$2"
+    MODE="$3"
+    [ -f "$SRC" ] || return 1
+    rm -f "$DST.new" 2>/dev/null || true
+    cp -p "$SRC" "$DST.new" || return 1
+    chmod "$MODE" "$DST.new" || return 1
+    mv -f "$DST.new" "$DST" || return 1
+}
+
+install_binary() {
+    SRC="$1"
+    [ -f "$SRC" ] || return 1
+    rm -f "$BIN" 2>/dev/null || true
+    cp -p "$SRC" "$BIN" || return 1
+    chmod 755 "$BIN" || return 1
+}
+
+install_components() {
+    SRC_DIR="$1"
+    [ -f "$SRC_DIR/router-monitor" ] || return 1
+    [ -f "$SRC_DIR/web/index.html" ] || return 1
+    [ -f "$SRC_DIR/update.sh" ] || return 1
+    [ -f "$SRC_DIR/router-monitor-start.sh" ] || return 1
+    [ -f "$SRC_DIR/VERSION" ] || return 1
+
+    mkdir -p "$DEST/web" || return 1
+    install_binary "$SRC_DIR/router-monitor" || return 1
+    install_file "$SRC_DIR/web/index.html" "$DEST/web/index.html" 644 || return 1
+    install_file "$SRC_DIR/router-monitor-start.sh" "$START" 755 || return 1
+    install_file "$SRC_DIR/update.sh" "$DEST/update.sh" 755 || return 1
+    install_file "$SRC_DIR/VERSION" "$VERSION_FILE" 644 || return 1
+    sync 2>/dev/null || true
+    return 0
+}
+
+start_and_check() {
+    HEALTH_PORT=""
+    if ! sh "$START" start; then
+        return 1
+    fi
+    PORT="$("$BIN" --config "$DEST/config.json" --print-port 2>/dev/null || echo 8091)"
+    case "$PORT" in ''|*[!0-9]*) PORT=8091 ;; esac
+    N=0
+    while [ "$N" -lt 15 ]; do
+        BODY="$(http_get "http://127.0.0.1:$PORT/api/health" || true)"
+        if echo "$BODY" | grep -q '"ok"'; then
+            HEALTH_PORT="$PORT"
+            return 0
+        fi
+        N=$((N + 1))
+        sleep 1
+    done
+    return 1
+}
+
+append_history() {
+    FROM="$1"
+    TO="$2"
+    RESULT="$3"
+    NOTE="$4"
+    NOW="$(date +%s 2>/dev/null || echo 0)"
+    NOTE="$(printf '%s' "$NOTE" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr '\r\n' '  ')"
+    LINE="$(printf '{"time":%s,"from":"%s","to":"%s","result":"%s","note":"%s"}' \
+        "$NOW" "$FROM" "$TO" "$RESULT" "$NOTE")"
+    [ -n "$HISTORY_FILE" ] || return 0
+    {
+        printf '%s\n' "$LINE" >> "$HISTORY_FILE" || return 1
+        chmod 600 "$HISTORY_FILE" 2>/dev/null || true
+        TMP="$HISTORY_FILE.tmp"
+        tail -n 200 "$HISTORY_FILE" > "$TMP" 2>/dev/null \
+            && mv -f "$TMP" "$HISTORY_FILE" 2>/dev/null
+    } 2>/dev/null
+    return 0
+}
+
+auto_rollback() {
+    REASON="$1"
+    echo "[router-monitor][错误] $REASON" >&2
+    say "正在自动回滚到 $LOCAL_VER ..."
+    sh "$START" stop >/dev/null 2>&1 || true
+
+    if [ -n "$PERSIST_BACKUP" ] \
+        && install_components "$PERSIST_BACKUP" \
+        && start_and_check; then
+        append_history "$LOCAL_VER" "$REMOTE_VER" "failed" "自动回滚：$REASON" || true
+        prune_backups
+        say "已恢复到 $LOCAL_VER，服务健康检查通过。"
+        say "更新未完成；备份位置：$PERSIST_BACKUP"
+        exit 1
+    fi
+
+    append_history "$LOCAL_VER" "$REMOTE_VER" "failed" "自动回滚失败：$REASON" || true
+    echo "[router-monitor][错误] 自动回滚后服务仍未通过健康检查，请查看 $DEST/monitor.log" >&2
+    tail -n 60 "$DEST/monitor.log" 2>/dev/null >&2 || true
+    exit 1
+}
+
+if [ "$ACTION" = "rollback" ]; then
+    NAMES="$(list_backup_names)"
+    [ -n "$NAMES" ] || die "没有可用的持久化备份"
+    if [ -n "$BACKUP_SELECT" ]; then
+        valid_backup_name "$BACKUP_SELECT" || die "备份名称不合法：$BACKUP_SELECT"
+        TARGET_DIR="$BACKUP_ROOT/$BACKUP_SELECT"
+        [ -d "$TARGET_DIR" ] || die "找不到备份：$BACKUP_SELECT"
+    else
+        for NAME in $NAMES; do
+            TARGET_DIR="$BACKUP_ROOT/$NAME"
+            BACKUP_SELECT="$NAME"
+            break
+        done
+    fi
+    [ -f "$TARGET_DIR/router-monitor" ] || die "备份缺少 router-monitor：$BACKUP_SELECT"
+    [ -f "$TARGET_DIR/web/index.html" ] || die "备份缺少 web/index.html：$BACKUP_SELECT"
+    TARGET_VER="$(head -n 1 "$TARGET_DIR/VERSION" 2>/dev/null | tr -d '\r\n ')"
+    [ -n "$TARGET_VER" ] || TARGET_VER="unknown"
+
+    say "当前版本：$LOCAL_VER"
+    say "目标备份：$BACKUP_SELECT（版本 $TARGET_VER）"
+    PRE="$WORK/pre-rollback"
+    copy_current_to "$PRE" || die "无法备份回滚前版本，未改动正在运行的文件"
+
+    stop_service || die "停止当前服务失败，未执行回滚"
+    if ! install_components "$TARGET_DIR"; then
+        say "回滚文件写入失败，正在恢复回滚前版本..."
+        install_components "$PRE" || true
+        sh "$START" start >/dev/null 2>&1 || true
+        append_history "$LOCAL_VER" "$TARGET_VER" "failed" "手动回滚写入失败" || true
+        die "回滚失败，已尝试恢复原版本"
+    fi
+
+    if start_and_check; then
+        append_history "$LOCAL_VER" "$TARGET_VER" "success" "手动回滚：$BACKUP_SELECT" || true
+        say "回滚完成：$LOCAL_VER -> $TARGET_VER"
+        say "健康检查通过：http://127.0.0.1:$HEALTH_PORT/api/health"
+        say "浏览器刷新 http://<路由器IP>:$HEALTH_PORT/ 即可。"
+        exit 0
+    fi
+
+    echo "[router-monitor][错误] 目标备份未通过健康检查，正在恢复回滚前版本..." >&2
+    sh "$START" stop >/dev/null 2>&1 || true
+    if install_components "$PRE" && start_and_check; then
+        append_history "$LOCAL_VER" "$TARGET_VER" "failed" "手动回滚健康检查失败，已恢复原版本" || true
+        say "已恢复回滚前版本 $LOCAL_VER，服务健康检查通过。"
+    else
+        append_history "$LOCAL_VER" "$TARGET_VER" "failed" "手动回滚失败且恢复原版本失败" || true
+        tail -n 60 "$DEST/monitor.log" 2>/dev/null >&2 || true
+        echo "[router-monitor][错误] 恢复原版本后仍未通过健康检查，请查看 $DEST/monitor.log" >&2
+    fi
+    exit 1
+fi
+
+migrate_update_conf
+
+CONFIG_BASE=""
+if [ -f "$CONF" ]; then
+    # update.conf 由 root 管理，仅保存 UPDATE_BASE 等简单 shell 变量。
+    . "$CONF"
+    CONFIG_BASE="${UPDATE_BASE:-}"
+fi
+
+BASE="${CLI_BASE:-${RM_UPDATE_BASE:-${CONFIG_BASE:-$DEFAULT_UPDATE_BASE}}}"
+BASE="${BASE%/}"
+case "$BASE" in
+    http://*|https://*) : ;;
+    *) die "更新源地址必须以 http:// 或 https:// 开头（当前：$BASE）" ;;
+esac
+case "$BASE" in
+    *REPLACE_ME*|*OWNER/REPO*)
+        die "尚未配置 GitHub 仓库地址，请编辑 $CONF 或使用 --base URL"
+        ;;
+esac
+case "$BASE" in
+    http://*) warn "当前使用未加密的 HTTP 更新源：$BASE" ;;
+esac
+CANDIDATE_BASES="$BASE"
 
 say "本机版本：$LOCAL_VER"
 probe_update_mirrors
@@ -333,6 +659,9 @@ download_plain "VERSION" "$WORK/VERSION" \
      请检查路由器 DNS、ShellCrash 分流或代理节点。"
 REMOTE_VER="$(head -n 1 "$WORK/VERSION" | tr -d '\r\n ')"
 [ -n "$REMOTE_VER" ] || die "远端 VERSION 文件为空"
+case "$REMOTE_VER" in
+    *[!0-9A-Za-z._-]*) die "远端 VERSION 格式不合法：$REMOTE_VER" ;;
+esac
 say "远端版本：$REMOTE_VER"
 
 if [ "$ACTION" = "check" ]; then
@@ -355,6 +684,10 @@ fi
 if ! version_is_newer "$REMOTE_VER" "$LOCAL_VER" && [ "$FORCE" != "1" ]; then
     die "远端版本 $REMOTE_VER 不高于本机 $LOCAL_VER；如确认降级，请加 --force"
 fi
+
+detect_hash_tool
+[ -n "$HASH_MODE" ] \
+    || die "缺少 SHA-256 校验工具（sha256sum/shasum/openssl），已中止更新"
 
 say "下载并校验更新文件..."
 download_plain "SHA256SUMS" "$WORK/SHA256SUMS" \
@@ -381,140 +714,28 @@ sh -n "$WORK/router-monitor-start.sh" 2>/dev/null \
     || die "下载的 router-monitor-start.sh 语法校验失败"
 say "新版本自检通过。"
 
-BACKUP="$WORK/backup"
-mkdir -p "$BACKUP/web" || die "无法创建回滚目录"
-cp -p "$BIN" "$BACKUP/router-monitor" || die "无法备份当前二进制"
-cp -p "$DEST/web/index.html" "$BACKUP/web/index.html" || die "无法备份当前网页"
-cp -p "$START" "$BACKUP/router-monitor-start.sh" 2>/dev/null || true
-cp -p "$DEST/update.sh" "$BACKUP/update.sh" 2>/dev/null || true
-
-OLD_HASH="$(hash_file "$BIN")"
-BACKUP_HASH="$(hash_file "$BACKUP/router-monitor")"
-[ -n "$OLD_HASH" ] && [ "$OLD_HASH" = "$BACKUP_HASH" ] \
-    || die "当前二进制备份校验失败，未改动正在运行的版本"
-
-rollback() {
-    REASON="$1"
-    echo "[router-monitor][错误] $REASON" >&2
-
-    if [ "$SERVICE_STOPPED" = "1" ] || [ "$INSTALL_STARTED" = "1" ]; then
-        say "正在回滚到 $LOCAL_VER ..."
-        sh "$START" stop >/dev/null 2>&1 || true
-
-        # 先删掉可能写入一半的新二进制，给 /data 腾出恢复空间。
-        rm -f "$BIN.new" "$DEST/router-monitor.new" 2>/dev/null || true
-        if [ -f "$BACKUP/router-monitor" ]; then
-            rm -f "$BIN" 2>/dev/null || true
-            if ! cp -p "$BACKUP/router-monitor" "$BIN"; then
-                echo "[router-monitor][错误] 回滚失败：无法恢复旧二进制" >&2
-                return 1
-            fi
-            chmod 755 "$BIN" 2>/dev/null || true
-        fi
-        if [ -f "$BACKUP/web/index.html" ]; then
-            cp -p "$BACKUP/web/index.html" "$DEST/web/index.html.new" \
-                && mv -f "$DEST/web/index.html.new" "$DEST/web/index.html"
-        fi
-        if [ -f "$BACKUP/router-monitor-start.sh" ]; then
-            cp -p "$BACKUP/router-monitor-start.sh" "$START.new" \
-                && mv -f "$START.new" "$START"
-            chmod 755 "$START" 2>/dev/null || true
-        fi
-        if [ -f "$BACKUP/update.sh" ]; then
-            cp -p "$BACKUP/update.sh" "$DEST/update.sh.new" \
-                && mv -f "$DEST/update.sh.new" "$DEST/update.sh"
-            chmod 755 "$DEST/update.sh" 2>/dev/null || true
-        fi
-        printf '%s\n' "$LOCAL_VER" > "$DEST/VERSION" 2>/dev/null || true
-
-        if sh "$START" start >/dev/null 2>&1; then
-            PORT="$("$BIN" --config "$DEST/config.json" --print-port 2>/dev/null || echo 8091)"
-            case "$PORT" in ''|*[!0-9]*) PORT=8091 ;; esac
-            N=0
-            while [ "$N" -lt 12 ]; do
-                if http_get "http://127.0.0.1:$PORT/api/health" | grep -q '"ok"'; then
-                    say "已回滚到 $LOCAL_VER，服务已恢复。"
-                    exit 1
-                fi
-                N=$((N + 1))
-                sleep 1
-            done
-        fi
-        echo "[router-monitor][错误] 回滚后服务仍未通过自检，请查看 $DEST/monitor.log" >&2
-        tail -n 40 "$DEST/monitor.log" 2>/dev/null >&2 || true
-    fi
-    exit 1
-}
+say "创建持久化回滚备份..."
+backup_current || die "无法创建持久化备份，未改动正在运行的版本"
+say "备份已保存：$PERSIST_BACKUP"
 
 say "停止当前服务..."
-if ! sh "$START" stop; then
-    die "停止当前服务失败，未改动已安装文件"
-fi
-SERVICE_STOPPED=1
-INSTALL_STARTED=1
+stop_service || die "停止当前服务失败，未改动已安装文件"
 
-say "安装新二进制..."
-rm -f "$BIN" || rollback "无法移除旧二进制"
-if ! cp "$WORK/router-monitor" "$DEST/router-monitor.new"; then
-    rollback "复制新二进制失败（可能是 /data 空间不足）"
-    exit 1
-fi
-chmod 755 "$DEST/router-monitor.new" || rollback "设置新二进制权限失败"
-mv -f "$DEST/router-monitor.new" "$BIN" || rollback "替换新二进制失败"
-
-cp "$WORK/web/index.html" "$DEST/web/index.html.new" \
-    || rollback "复制新网页失败"
-chmod 644 "$DEST/web/index.html.new" || rollback "设置新网页权限失败"
-mv -f "$DEST/web/index.html.new" "$DEST/web/index.html" \
-    || rollback "替换新网页失败"
-
-cp "$WORK/router-monitor-start.sh" "$START.new" \
-    || rollback "复制新启动脚本失败"
-chmod 755 "$START.new" || rollback "设置新启动脚本权限失败"
-mv -f "$START.new" "$START" || rollback "替换新启动脚本失败"
-
-printf '%s\n' "$REMOTE_VER" > "$DEST/VERSION" || rollback "写入 VERSION 失败"
-sync 2>/dev/null || true
+say "安装新版本..."
+install_components "$WORK" || auto_rollback "写入新版本文件失败"
 
 say "启动新版本..."
-if ! sh "$START" start; then
-    rollback "新版本启动失败"
-    exit 1
-fi
+start_and_check || auto_rollback "新版本启动或健康检查失败"
 
-PORT="$("$BIN" --config "$DEST/config.json" --print-port 2>/dev/null || echo 8091)"
-case "$PORT" in ''|*[!0-9]*) PORT=8091 ;; esac
-
-OK=0
-N=0
-while [ "$N" -lt 15 ]; do
-    BODY="$(http_get "http://127.0.0.1:$PORT/api/health" || true)"
-    if echo "$BODY" | grep -q '"ok"'; then
-        OK=1
-        break
-    fi
-    N=$((N + 1))
-    sleep 1
-done
-if [ "$OK" != "1" ]; then
-    rollback "新版本未通过健康检查"
-    exit 1
-fi
-
-say "健康检查通过：http://127.0.0.1:$PORT/api/health"
-
-if cp "$WORK/update.sh" "$DEST/update.sh.new" \
-    && chmod 755 "$DEST/update.sh.new" \
-    && mv -f "$DEST/update.sh.new" "$DEST/update.sh"; then
-    say "更新器自身已升级。"
-else
-    warn "程序已更新，但 update.sh 自升级失败；下次仍可使用旧更新器。"
-    rm -f "$DEST/update.sh.new" 2>/dev/null || true
-fi
+append_history "$LOCAL_VER" "$REMOTE_VER" "success" "更新成功" || true
+prune_backups
 
 if [ -f "$DEST/update.conf" ]; then
     chmod 600 "$DEST/update.conf" 2>/dev/null || true
 fi
 
 say "更新完成：$LOCAL_VER -> $REMOTE_VER"
-say "浏览器刷新 http://<路由器IP>:$PORT/ 即可。"
+say "健康检查通过：http://127.0.0.1:$HEALTH_PORT/api/health"
+say "回滚备份：$PERSIST_BACKUP"
+say "手动回滚：sh $DEST/update.sh --rollback"
+say "浏览器刷新 http://<路由器IP>:$HEALTH_PORT/ 即可。"
