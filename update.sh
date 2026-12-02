@@ -5,7 +5,7 @@
 #   sh /data/router-monitor/update.sh --check
 #   sh /data/router-monitor/update.sh --list-backups
 #   sh /data/router-monitor/update.sh --rollback
-#   sh /data/router-monitor/update.sh --rollback --backup 20261202-120000-1.4.7-to-1.5.1
+#   sh /data/router-monitor/update.sh --rollback --backup 20261202-120000-1.4.7-to-1.5.2
 #
 # 更新源目录必须包含：
 #   VERSION
@@ -419,6 +419,30 @@ probe_update_mirrors() {
                 fi
                 ;;
         esac
+    fi
+
+    # jsDelivr 的版本目录和 GitHub raw 都可能被 CDN 缓存旧版本。
+    # GitHub 的 tags.atom / releases.atom 更新更快，作为最后一道版本发现兜底。
+    if [ -z "${RM_UPDATE_MIRRORS:-}" ]; then
+        for ATOM_URL in \
+            "https://github.com/Polarisazz/router-monitor/tags.atom?rm=$STAMP" \
+            "https://github.com/Polarisazz/router-monitor/releases.atom?rm=$STAMP"
+        do
+            ATOM_XML="$(http_get "$ATOM_URL")"
+            [ -n "$ATOM_XML" ] || continue
+            ATOM_VERS="$(printf '%s' "$ATOM_XML" | tr '<' '\n' \
+                | sed -n 's#^title>\(v\{0,1\}[0-9][0-9A-Za-z._-]*\).*#\1#p')"
+            for ATOM_VER in $ATOM_VERS; do
+                ATOM_VER="${ATOM_VER#v}"
+                case "$ATOM_VER" in
+                    ''|*[!0-9A-Za-z._-]*) continue ;;
+                esac
+                if [ -z "$BEST_VER" ] || version_is_newer "$ATOM_VER" "$BEST_VER"; then
+                    BEST_VER="$ATOM_VER"
+                    BEST_BASE="https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@$ATOM_VER"
+                fi
+            done
+        done
     fi
 
     if [ -n "$BEST_BASE" ]; then

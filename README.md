@@ -1,4 +1,4 @@
-# router-monitor v1.5.1（免 Python 静态版）
+# router-monitor v1.5.2（免 Python 静态版）
 
 路由器状态监控面板，直接读取 Linux `/proc`、`/sys`、`iw`、DHCP/ARP 和 conntrack。提供五页签：**概览、网络、设备、历史与告警、运维**。
 
@@ -10,7 +10,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 
 > 预览图使用 `--demo` 演示数据渲染，只用于展示布局；正式启动不会生成演示数据。
 
-## v1.5.0 / v1.5.1 新增内容
+## v1.5.0 / v1.5.1 / v1.5.2 新增内容
 
 - 新增 **WAN 质量探测**：TCP 延迟、抖动、丢包、DNS 解析耗时；探测目标和间隔可配置。
 - 新增 **网络页**：WAN 状态、断开原因、协商速率、IPv4、conntrack、全部网卡 RX/TX、包数、错误/丢包、MTU、MAC、桥接关系和链路状态。
@@ -21,6 +21,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 - 新增 **运维页**：更新历史、持久化备份列表、页面内发起回滚、日志查看、诊断包下载、配置导入/导出。
 - 更新器新增 **持久化备份和手动回滚**。更新前自动保存二进制、网页、启动器、更新器和版本文件；启动或健康检查失败会自动回滚。
 - v1.5.1 修复 jsDelivr `@latest` 缓存旧版本导致“检查不到更新”的问题：更新器会先读取 jsDelivr 版本目录，并用 GitHub raw 的 `main/VERSION` 兜底，再切换到不可变的 `@<版本号>` 下载。
+- v1.5.2 在版本发现阶段增加 GitHub `tags.atom` / `releases.atom` 兜底；即使 jsDelivr 版本目录和 GitHub raw 都还在缓存旧版本，也能立即发现刚发布的标签并从不可变地址下载。
 - **SWAP 未配置**时显示“未配置（仅用物理内存）”，不再显示空白进度条。
 - 存储列表固定 **`/tmp` 在 `/mnt` 上方，并将 `/mnt` 置底**。
 - 大屏布局铺满可用宽度；首行 CPU、内存、系统信息等宽等高，移动端表格只在自身容器内横向滚动。
@@ -105,19 +106,19 @@ http://192.168.31.1:8091/
 
 ```sh
 curl -fsSL -o /tmp/router-monitor-update.sh \
-  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.1/update.sh
+  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.2/update.sh
 sh /tmp/router-monitor-update.sh \
-  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.1
+  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.2
 ```
 
-这条命令会把本机升级到 v1.5.1，同时安装新的启动器、更新器和网页。之后可以只用：
+这条命令会把本机升级到 v1.5.2，同时安装新的启动器、更新器和网页。之后可以只用：
 
 ```sh
 sh /data/router-monitor-start.sh update --check
 sh /data/router-monitor-start.sh update
 ```
 
-如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.5.1` 改成 `@latest`。
+如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.5.2` 改成 `@latest`。
 
 ### 检查更新
 
@@ -153,7 +154,7 @@ sh /data/router-monitor/update.sh --list-backups
 sh /data/router-monitor/update.sh --rollback
 
 # 回滚到指定备份
-sh /data/router-monitor/update.sh --rollback --backup 20261203-001234-1.4.7-to-1.5.1
+sh /data/router-monitor/update.sh --rollback --backup 20261203-001234-1.4.7-to-1.5.2
 ```
 
 ### 更新流程
