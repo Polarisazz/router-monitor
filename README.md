@@ -94,6 +94,23 @@ http://192.168.31.1:8091/
 
 更新源是一个**公开可读**的 GitHub 仓库目录。默认通过 jsDelivr 的 GitHub 只读镜像分发，国内网络通常比 `raw.githubusercontent.com` 更稳定。路由器只读取 `VERSION`、`SHA256SUMS`、二进制、网页和脚本，不需要在路由器里保存 GitHub 密码或 Token。
 
+如果你现在还是 v1.2.0、`/data/router-monitor` 里还没有 `update.sh`，不用先上传安装包，在路由器 SSH 里执行一次：
+
+```sh
+wget -qO /tmp/router-monitor-update.sh \
+  https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@main/update.sh
+sh /tmp/router-monitor-update.sh
+```
+
+如果固件没有 `wget`，把第一行换成：
+
+```sh
+curl -fsSL -o /tmp/router-monitor-update.sh \
+  https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@main/update.sh
+```
+
+这条命令会直接把 v1.2.0 升到 v1.3.0，安装新的启动器和更新器，之后就可以只用 `sh /data/router-monitor-start.sh update`。
+
 检查是否有新版本：
 
 ```sh
