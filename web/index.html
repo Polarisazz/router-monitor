@@ -742,7 +742,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
     </section>
   </main>
 
-  <footer>router-monitor v<span id="ver">1.5.12</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
+  <footer>router-monitor v<span id="ver">1.5.13</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1026,7 +1026,7 @@ function fmtCompact(v){
 /* ---------- 概览 ---------- */
 function renderOverview(d){
   const sys=d.system||{},cpu=d.cpu||{},mem=d.memory||{},net=d.network||{},q=d.quality||{};
-  $("ver").textContent=d.version||"1.5.12";
+  $("ver").textContent=d.version||"1.5.13";
   $("hostname").textContent=sys.hostname||"路由器";
   $("model").textContent=[sys.model,"内核 "+sys.kernel,sys.arch].filter(Boolean).join(" · ")||"—";
   $("kernel").textContent=sys.kernel||"—";
@@ -1245,17 +1245,22 @@ function renderNetworkPage(d){
     clients.forEach(c=>{
       const signal=num(c.signal_dbm),noise=num(c.noise_dbm),snr=num(c.snr_db);
       const sigCls=signal>=-60?"":(signal>=-75?"medium":"weak");
+      const iface=ifs.find(it=>it.name===c.interface);
+      const channel=num(c.channel)||num(iface&&iface.channel);
+      const traffic=c.traffic_available?(fmtBytes(c.rx_bytes)+" / "+fmtBytes(c.tx_bytes)):"—";
+      const retries=c.retries_available?fmtCount(c.retries):"—";
+      const failed=c.failed_available?fmtCount(c.failed):"—";
       const tr=document.createElement("tr");
       tr.innerHTML='<td class="pname">'+esc(c.hostname||"未命名设备")+'</td>'
         +'<td>'+esc(c.ip||"—")+'</td><td class="pid">'+esc(c.mac||"—")+'</td>'
         +'<td><span class="signal '+sigCls+'"><i></i>'+(signal?signal+" dBm":"—")+'</span></td>'
         +'<td>'+(noise?noise+" dBm":"—")+'</td>'
         +'<td>'+(noise&&signal?snr+" dB":"—")+'</td>'
-        +'<td>'+esc(c.band||"—")+(c.channel?" / "+num(c.channel):"")+'</td>'
+        +'<td>'+esc(c.band||"—")+(channel?" / "+channel:"")+'</td>'
         +'<td class="num">'+(num(c.rate_mbps)?fixed(c.rate_mbps,0)+" Mbps":"—")+'</td>'
-        +'<td class="num">'+fmtBytes(c.rx_bytes)+" / "+fmtBytes(c.tx_bytes)+'</td>'
+        +'<td class="num">'+traffic+'</td>'
         +'<td>'+(num(c.connected_seconds)>0?fmtDuration(c.connected_seconds):"—")+'</td>'
-        +'<td class="num">'+fmtCount(c.retries)+" / "+fmtCount(c.failed)+'</td>';
+        +'<td class="num">'+retries+" / "+failed+'</td>';
       tr.title="最近活动："+Math.round(num(c.inactive_ms))+" ms";
       wb.appendChild(tr);
     });
