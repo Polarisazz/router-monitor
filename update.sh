@@ -346,17 +346,76 @@ version_is_newer() {
     '
 }
 
+max_version() {
+    MAX_VER=""
+    for CAND_VER in "$@"; do
+        [ -n "$CAND_VER" ] || continue
+        case "$CAND_VER" in
+            *[!0-9A-Za-z._-]*) continue ;;
+        esac
+        if [ -z "$MAX_VER" ] || version_is_newer "$CAND_VER" "$MAX_VER"; then
+            MAX_VER="$CAND_VER"
+        fi
+    done
+    printf '%s' "$MAX_VER"
+}
+
+next_patch_version() {
+    awk -v v="$1" '
+        BEGIN {
+            sub(/^v/, "", v)
+            n=split(v, A, ".")
+            if (n != 3) exit 1
+            for (i=1; i<=3; i++) {
+                if (A[i] !~ /^[0-9]+$/) exit 1
+            }
+            printf "%d.%d.%d\n", A[1], A[2], A[3]+1
+        }
+    '
+}
+
 discover_latest_version() {
     STAMP="$(date +%s 2>/dev/null || echo 0)"
     JSON="$(http_get "https://data.jsdelivr.com/v1/package/gh/Polarisazz/router-monitor?rm=$STAMP")"
     [ -n "$JSON" ] || return 1
-    VERSION="$(printf '%s' "$JSON" | tr -d '\r\n' \
-        | sed -n 's/.*"versions"[[:space:]]*:[[:space:]]*\[[[:space:]]*"\([^"]*\)".*/\1/p' \
-        | head -n 1)"
-    case "$VERSION" in
-        ''|*[!0-9A-Za-z._-]*) return 1 ;;
-    esac
-    printf '%s' "$VERSION"
+    VERSIONS="$(printf '%s' "$JSON" | tr -d '\r\n' \
+        | sed -n 's/.*"versions"[[:space:]]*:[[:space:]]*\[\([^]]*\)\].*/\1/p' \
+        | tr ',' '\n' | tr -d '" \t')"
+    BEST_DISCOVERED=""
+    for VERSION in $VERSIONS; do
+        case "$VERSION" in
+            ''|*[!0-9A-Za-z._-]*) continue ;;
+        esac
+        if [ -z "$BEST_DISCOVERED" ] \
+            || version_is_newer "$VERSION" "$BEST_DISCOVERED"; then
+            BEST_DISCOVERED="$VERSION"
+        fi
+    done
+    [ -n "$BEST_DISCOVERED" ] || return 1
+    printf '%s' "$BEST_DISCOVERED"
+}
+
+discover_github_tags() {
+    API_JSON="$(http_get "https://api.github.com/repos/Polarisazz/router-monitor/tags?per_page=30&rm=$STAMP")"
+    [ -n "$API_JSON" ] || return 1
+    TAGS="$(printf '%s' "$API_JSON" | tr ',' '\n' \
+        | sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+    [ -n "$TAGS" ] || return 1
+    printf '%s\n' "$TAGS"
+}
+
+probe_fixed_version() {
+    PROBE_VER="$1"
+    for PROBE_MIRROR in $LOOK_MIRRORS; do
+        PROBE_BASE="${PROBE_MIRROR%@*}@$PROBE_VER"
+        PROBE_RESULT="$(http_get "$PROBE_BASE/VERSION?rm=$STAMP" \
+            | head -n 1 | tr -d ' \t\r\n')"
+        [ "$PROBE_RESULT" = "$PROBE_VER" ] || continue
+        BEST_VER="$PROBE_VER"
+        BEST_BASE="$PROBE_BASE"
+        return 0
+    done
+    return 1
 }
 
 probe_update_mirrors() {
@@ -381,6 +440,7 @@ probe_update_mirrors() {
     esac
 
     MIRRORS="${RM_UPDATE_MIRRORS:-https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@latest https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@latest https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest}"
+    LOOK_MIRRORS="$MIRRORS"
     BEST_VER=""
     BEST_BASE=""
     STAMP="$(date +%s 2>/dev/null || echo 0)"
@@ -423,8 +483,27 @@ probe_update_mirrors() {
     fi
 
     # jsDelivr 的版本目录和 GitHub raw 都可能被 CDN 缓存旧版本。
-    # GitHub 的 tags.atom / releases.atom 更新更快，作为最后一道版本发现兜底。
-    if [ -z "${RM_UPDATE_MIRRORS:-}" ]; then
+    # GitHub 标签/Atom 只在尚未发现高于本机的版本时查询，减少慢网络下的请求。
+    NEED_MORE_VERSION_SOURCES=0
+    if [ -z "$BEST_VER" ] || ! version_is_newer "$BEST_VER" "$LOCAL_VER"; then
+        NEED_MORE_VERSION_SOURCES=1
+    fi
+
+    if [ -z "${RM_UPDATE_MIRRORS:-}" ] && [ "$NEED_MORE_VERSION_SOURCES" = "1" ]; then
+        GITHUB_TAGS="$(discover_github_tags || true)"
+        for GITHUB_VER in $GITHUB_TAGS; do
+            GITHUB_VER="${GITHUB_VER#v}"
+            case "$GITHUB_VER" in
+                ''|*[!0-9A-Za-z._-]*) continue ;;
+            esac
+            if [ -z "$BEST_VER" ] || version_is_newer "$GITHUB_VER" "$BEST_VER"; then
+                BEST_VER="$GITHUB_VER"
+                BEST_BASE="https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@$GITHUB_VER"
+            fi
+        done
+    fi
+
+    if [ -z "${RM_UPDATE_MIRRORS:-}" ] && [ "$NEED_MORE_VERSION_SOURCES" = "1" ]; then
         for ATOM_URL in \
             "https://github.com/Polarisazz/router-monitor/tags.atom?rm=$STAMP" \
             "https://github.com/Polarisazz/router-monitor/releases.atom?rm=$STAMP"
@@ -443,6 +522,23 @@ probe_update_mirrors() {
                     BEST_BASE="https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@$ATOM_VER"
                 fi
             done
+        done
+    fi
+
+    # jsDelivr 的 @latest、版本目录和 GitHub 元数据可能同时命中旧缓存。
+    # 从当前已知版本或本机版本之后探测不可变的补丁标签；一旦探测失败就停止，
+    # 避免网络不可用时产生大量超时请求。
+    if [ -n "$BEST_VER" ] && ! version_is_newer "$BEST_VER" "$LOCAL_VER"; then
+        LOOK_VER="$(max_version "$BEST_VER" "$LOCAL_VER")"
+        LOOK_COUNT=0
+        while [ "$LOOK_COUNT" -lt 8 ]; do
+            NEXT_VER="$(next_patch_version "$LOOK_VER" || true)"
+            [ -n "$NEXT_VER" ] || break
+            LOOK_VER="$NEXT_VER"
+            LOOK_COUNT=$((LOOK_COUNT + 1))
+            if ! probe_fixed_version "$NEXT_VER"; then
+                break
+            fi
         done
     fi
 
@@ -803,7 +899,7 @@ if [ "$ACTION" = "check" ]; then
         say "发现新版本：$LOCAL_VER -> $REMOTE_VER"
         say "执行更新：sh $DEST/update.sh"
     else
-        say "远端版本低于本机（$LOCAL_VER -> $REMOTE_VER）。"
+        say "远端版本低于本机（$LOCAL_VER -> $REMOTE_VER）；已尝试多个更新源，可能是 CDN 缓存尚未刷新。"
     fi
     exit 0
 fi
