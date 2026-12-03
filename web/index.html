@@ -313,18 +313,19 @@ input[type=file].input{padding:6px;color:var(--dim)}
   display:block;background:#080d14;border:1px solid var(--line);border-radius:8px;padding:9px 10px;
   color:#b9cbe0;font:11px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;word-break:break-all;margin-top:9px;
 }
-.update-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:13px}
+.update-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:13px}
 .update-metric{padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(10,15,23,.42);min-width:0}
 .update-metric .k{font-size:10.5px;color:var(--dim2);letter-spacing:.45px;text-transform:uppercase}
 .update-metric .v{font-size:16px;font-weight:720;margin-top:4px;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.backup-controls{margin-top:7px}
+.backup-controls .input{flex:1 1 190px;min-width:0}
 .update-actions{align-items:center}
 .update-note{font-size:11.5px;color:var(--dim2);line-height:1.55;flex:1 1 230px}
-.update-log{max-height:220px}
 .history-list{display:flex;flex-direction:column;gap:6px;max-height:250px;overflow:auto;margin-top:10px}
 .history-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 9px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;font-size:11.5px}
 .history-item .r{color:var(--dim2);text-align:right;white-space:nowrap}
-.ops-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-@media(max-width:900px){.ops-grid{grid-template-columns:1fr}}
+.log-card .pre{height:clamp(220px,30vh,360px);max-height:none;margin-top:0}
+@media(max-width:1500px){.update-overview{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.update-overview{grid-template-columns:1fr}}
 
 /* Toast / auth */
@@ -670,6 +671,15 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
             <div class="update-metric"><div class="k">当前版本</div><div class="v" id="opsVersion">—</div></div>
             <div class="update-metric"><div class="k">远端版本</div><div class="v" id="opsRemoteVersion">—</div></div>
             <div class="update-metric"><div class="k">更新状态</div><div class="v"><span class="badge" id="updateBadge">尚未检查</span></div></div>
+            <div class="update-metric">
+              <div class="k">持久化备份</div>
+              <div class="form-row backup-controls">
+                <select class="input" id="backupSelect" aria-label="选择回滚备份"><option value="">暂无备份</option></select>
+                <button class="btn danger" type="button" id="rollbackBtn" disabled>回滚到所选版本</button>
+                <button class="btn small" type="button" id="refreshUpdatesBtn">刷新</button>
+              </div>
+              <div class="statusline" id="backupStatus"></div>
+            </div>
           </div>
           <div class="form-row update-actions" style="margin-top:13px">
             <button class="btn" type="button" id="checkUpdateBtn">检查更新</button>
@@ -677,26 +687,17 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
             <span class="update-note">“立即更新”只在检查到更高版本后可用。更新过程在路由器后台运行，关闭本页不会中止，但需要重新打开才能确认结果。</span>
           </div>
           <div class="statusline" id="updateStatus">点击“检查更新”连接 GitHub / jsDelivr。</div>
-          <div class="cmeta" style="margin-top:13px">更新器日志</div>
-          <pre class="pre update-log" id="updateLogPre">暂无更新器日志</pre>
-          <div class="ops-grid" style="margin-top:13px">
-            <div>
-              <div class="cmeta" style="margin-bottom:6px">持久化备份</div>
-              <div class="form-row">
-                <select class="input" id="backupSelect" aria-label="选择回滚备份"><option value="">暂无备份</option></select>
-                <button class="btn danger" type="button" id="rollbackBtn" disabled>回滚到所选版本</button>
-                <button class="btn small" type="button" id="refreshUpdatesBtn">刷新</button>
-              </div>
-              <div class="statusline" id="backupStatus"></div>
-            </div>
-            <div>
-              <div class="cmeta" style="margin-bottom:6px">更新历史</div>
-              <div class="history-list" id="updateHistory"></div>
-            </div>
-          </div>
         </section>
 
-        <section class="card span-6">
+        <section class="card span-6 log-card">
+          <div class="chead">
+            <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.8"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M4 15v4h16v-4"/></svg></span>更新器日志</div>
+            <div class="cmeta">后台更新任务的最近输出</div>
+          </div>
+          <pre class="pre" id="updateLogPre">暂无更新器日志</pre>
+        </section>
+
+        <section class="card span-6 log-card">
           <div class="chead">
             <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="1.8"><path d="M4 5h16v14H4z"/><path d="M7 9h10M7 12h10M7 15h6"/></svg></span>服务日志</div>
             <div class="tabs">
@@ -708,6 +709,14 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
           </div>
           <pre class="pre" id="logsPre">正在读取日志…</pre>
           <div class="statusline" id="logsStatus"></div>
+        </section>
+
+        <section class="card span-6">
+          <div class="chead">
+            <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="1.8"><path d="M12 8v5l3 2"/><circle cx="12" cy="12" r="9"/></svg></span>更新历史</div>
+            <div class="cmeta">最近的版本变更与结果</div>
+          </div>
+          <div class="history-list" id="updateHistory"></div>
         </section>
 
         <section class="card span-6">
@@ -733,7 +742,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
     </section>
   </main>
 
-  <footer>router-monitor v<span id="ver">1.5.7</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
+  <footer>router-monitor v<span id="ver">1.5.8</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1017,7 +1026,7 @@ function fmtCompact(v){
 /* ---------- 概览 ---------- */
 function renderOverview(d){
   const sys=d.system||{},cpu=d.cpu||{},mem=d.memory||{},net=d.network||{},q=d.quality||{};
-  $("ver").textContent=d.version||"1.5.7";
+  $("ver").textContent=d.version||"1.5.8";
   $("hostname").textContent=sys.hostname||"路由器";
   $("model").textContent=[sys.model,"内核 "+sys.kernel,sys.arch].filter(Boolean).join(" · ")||"—";
   $("kernel").textContent=sys.kernel||"—";

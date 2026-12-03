@@ -1,4 +1,4 @@
-# router-monitor v1.5.7（免 Python 静态版）
+# router-monitor v1.5.8（免 Python 静态版）
 
 路由器状态监控面板，直接读取 Linux `/proc`、`/sys`、`iw`、DHCP/ARP 和 conntrack。提供五页签：**概览、网络、设备、历史与告警、运维**。
 
@@ -10,7 +10,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 
 > 预览图使用 `--demo` 演示数据渲染，只用于展示布局；正式启动不会生成演示数据。
 
-## v1.5.0 / v1.5.1 / v1.5.2 / v1.5.3 / v1.5.4 / v1.5.5 / v1.5.6 / v1.5.7 新增内容
+## v1.5.0 / v1.5.1 / v1.5.2 / v1.5.3 / v1.5.4 / v1.5.5 / v1.5.6 / v1.5.7 / v1.5.8 新增内容
 
 - 新增 **WAN 质量探测**：TCP 延迟、抖动、丢包、DNS 解析耗时；探测目标和间隔可配置。
 - 新增 **网络页**：WAN 状态、断开原因、协商速率、IPv4、conntrack、全部网卡 RX/TX、包数、错误/丢包、MTU、MAC、桥接关系和链路状态。
@@ -33,6 +33,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 - 大屏布局铺满可用宽度；首行 CPU、内存、系统信息等宽等高，移动端表格只在自身容器内横向滚动。
 - v1.5.6 将顶部五个页签改为 **等宽五列**，自动均分整行；流量列表行距与存储列一致，上下行速率按固定列对齐。
 - v1.5.7 概览页流量卡片直接展示全部网络接口，不再只显示前 6 个或提示跳转“网络”页。
+- v1.5.8 重排运维页：持久化备份移到更新状态右侧，更新器日志与服务日志并列，更新历史与配置诊断并列。
 
 ## 文件说明
 
@@ -108,7 +109,7 @@ http://192.168.31.1:8091/
 
 路由器只读取 `VERSION`、`SHA256SUMS`、二进制、网页和脚本，不需要在路由器里保存 GitHub 密码或 Token，也不需要 Python。更新只需要 `curl`（或可用的 `wget`）和一个 SHA-256 工具。
 
-### 升级到 v1.5.7
+### 升级到 v1.5.8
 
 如果当前的 `/data` 空间充足，打开“运维”页，依次点击“检查更新”和“立即更新”即可。
 
@@ -116,20 +117,20 @@ http://192.168.31.1:8091/
 
 ```sh
 curl -fsSL -o /tmp/router-monitor-update.sh \
-  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.7/update.sh
+  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.8/update.sh
 ROUTER_MONITOR_DIR=/data/router-monitor \
 ROUTER_MONITOR_START=/data/router-monitor-start.sh \
   sh /tmp/router-monitor-update.sh \
-  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.7
+  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.8
 ```
 
-这条命令会把本机升级到 v1.5.7，同时安装新的启动器、更新器和网页。升级后打开“运维”页即可使用网页按钮：
+这条命令会把本机升级到 v1.5.8，同时安装新的启动器、更新器和网页。升级后打开“运维”页即可使用网页按钮：
 
 1. 点击“检查更新”确认远端版本。
 2. 点击“立即更新”下载、校验并自动重启服务。
 3. 更新成功后页面会自动刷新；失败时会自动回滚并显示原因。
 
-如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.5.7` 改成 `@latest`。
+如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.5.8` 改成 `@latest`。
 
 ### 检查更新
 
