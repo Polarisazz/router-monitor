@@ -742,7 +742,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
     </section>
   </main>
 
-  <footer>router-monitor v<span id="ver">1.5.11</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
+  <footer>router-monitor v<span id="ver">1.5.12</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1026,7 +1026,7 @@ function fmtCompact(v){
 /* ---------- 概览 ---------- */
 function renderOverview(d){
   const sys=d.system||{},cpu=d.cpu||{},mem=d.memory||{},net=d.network||{},q=d.quality||{};
-  $("ver").textContent=d.version||"1.5.11";
+  $("ver").textContent=d.version||"1.5.12";
   $("hostname").textContent=sys.hostname||"路由器";
   $("model").textContent=[sys.model,"内核 "+sys.kernel,sys.arch].filter(Boolean).join(" · ")||"—";
   $("kernel").textContent=sys.kernel||"—";
@@ -1254,7 +1254,7 @@ function renderNetworkPage(d){
         +'<td>'+esc(c.band||"—")+(c.channel?" / "+num(c.channel):"")+'</td>'
         +'<td class="num">'+(num(c.rate_mbps)?fixed(c.rate_mbps,0)+" Mbps":"—")+'</td>'
         +'<td class="num">'+fmtBytes(c.rx_bytes)+" / "+fmtBytes(c.tx_bytes)+'</td>'
-        +'<td>'+fmtDuration(c.connected_seconds)+'</td>'
+        +'<td>'+(num(c.connected_seconds)>0?fmtDuration(c.connected_seconds):"—")+'</td>'
         +'<td class="num">'+fmtCount(c.retries)+" / "+fmtCount(c.failed)+'</td>';
       tr.title="最近活动："+Math.round(num(c.inactive_ms))+" ms";
       wb.appendChild(tr);

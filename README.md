@@ -1,4 +1,4 @@
-# router-monitor v1.5.11（免 Python 静态版）
+# router-monitor v1.5.12（免 Python 静态版）
 
 路由器状态监控面板，直接读取 Linux `/proc`、`/sys`、`iw`、DHCP/ARP 和 conntrack。提供五页签：**概览、网络、设备、历史与告警、运维**。
 
@@ -10,11 +10,11 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 
 > 预览图使用 `--demo` 演示数据渲染，只用于展示布局；正式启动不会生成演示数据。
 
-## v1.5.0 / v1.5.1 / v1.5.2 / v1.5.3 / v1.5.4 / v1.5.5 / v1.5.6 / v1.5.7 / v1.5.8 / v1.5.9 / v1.5.10 / v1.5.11 新增内容
+## v1.5.0 / v1.5.1 / v1.5.2 / v1.5.3 / v1.5.4 / v1.5.5 / v1.5.6 / v1.5.7 / v1.5.8 / v1.5.9 / v1.5.10 / v1.5.11 / v1.5.12 新增内容
 
 - 新增 **WAN 质量探测**：TCP 延迟、抖动、丢包、DNS 解析耗时；探测目标和间隔可配置。
 - 新增 **网络页**：WAN 状态、断开原因、协商速率、IPv4、conntrack、全部网卡 RX/TX、包数、错误/丢包、MTU、MAC、桥接关系和链路状态。
-- 新增 **Wi-Fi 客户端**：合并 `ubus hostapd`、`iw station dump`、hostapd 控制套接字、`iwinfo` 和桥表读取信号、噪声、SNR、速率、收发字节、连接时长和重传次数；没有噪声数据时显示 `—`，不伪造 SNR。
+- 新增 **Wi-Fi 客户端**：合并 `ubus hostapd`、`ubus iwinfo`、`iw station dump`、hostapd 控制套接字、`iwinfo` 和桥表读取信号、噪声、SNR、速率、收发字节、连接时长和重传次数；没有噪声数据时显示 `—`，不伪造 SNR。
 - 新增 **局域网设备页**：合并 DHCP 租约、ARP 表和 conntrack，显示连接数、端口数、近似流量、最近活跃时间和疑似扫描提示。
 - 新增 **历史与告警页**：1 小时 / 6 小时 / 24 小时趋势图、CSV 导出、温度/conntrack/磁盘/WAN 告警记录。
 - 新增 **告警通知**：状态变化时可推送到 Telegram、ntfy 或任意 JSON Webhook；恢复时也会发送恢复事件。
@@ -37,6 +37,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 - v1.5.9 将更新器日志与服务日志的双栏区域移到运维页最底部。
 - v1.5.10 修复 jsDelivr `@latest`、版本目录和 GitHub 元数据同时缓存旧版本时的误判：更新器会读取全部版本候选和 GitHub 标签，并从本机版本之后继续探测不可变标签，避免把 `1.5.8` 误报成远端仅 `1.5.7`。
 - v1.5.11 修复部分小米 / OpenWrt 固件上 `iw station dump` 返回空导致 Wi-Fi 页面显示 0 个客户端的问题：优先读取 `ubus call hostapd.<接口> get_clients`，再合并 `iw`、hostapd 控制套接字、`iwinfo assoclist` 和桥转发表；自动合并 `wl*` 与 `wifi*` 镜像接口，并在诊断包的 `wifi_probe` 中保留各来源的原始结果。
+- v1.5.12 针对小米 `qcawifi` 的 `iwinfo assoclist` 表格补充速率、收发字节和空闲时间解析，并增加 `ubus call iwinfo assoclist` 结构化来源；连接时长未知时显示 `—`，不再显示误导性的 0 秒。
 
 ## 文件说明
 
@@ -112,7 +113,7 @@ http://192.168.31.1:8091/
 
 路由器只读取 `VERSION`、`SHA256SUMS`、二进制、网页和脚本，不需要在路由器里保存 GitHub 密码或 Token，也不需要 Python。更新只需要 `curl`（或可用的 `wget`）和一个 SHA-256 工具。
 
-### 升级到 v1.5.11
+### 升级到 v1.5.12
 
 如果当前的 `/data` 空间充足，打开“运维”页，依次点击“检查更新”和“立即更新”即可。
 
@@ -120,20 +121,20 @@ http://192.168.31.1:8091/
 
 ```sh
 curl -fsSL -o /tmp/router-monitor-update.sh \
-  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.11/update.sh
+  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.12/update.sh
 ROUTER_MONITOR_DIR=/data/router-monitor \
 ROUTER_MONITOR_START=/data/router-monitor-start.sh \
   sh /tmp/router-monitor-update.sh \
-  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.11
+  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.12
 ```
 
-这条命令会把本机升级到 v1.5.11，同时安装新的启动器、更新器和网页。升级后打开“运维”页即可使用网页按钮：
+这条命令会把本机升级到 v1.5.12，同时安装新的启动器、更新器和网页。升级后打开“运维”页即可使用网页按钮：
 
 1. 点击“检查更新”确认远端版本。
 2. 点击“立即更新”下载、校验并自动重启服务。
 3. 更新成功后页面会自动刷新；失败时会自动回滚并显示原因。
 
-如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.5.11` 改成 `@latest`。
+如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.5.12` 改成 `@latest`。
 
 ### 检查更新
 
