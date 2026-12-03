@@ -483,7 +483,6 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
           </div>
           <div class="ifaces" id="ifaces"></div>
           <div class="net-foot" id="netFoot"></div>
-          <div class="net-more" id="netMore"></div>
           <div class="sparkwrap">
             <div class="lab"><span id="netChartLabel">吞吐（近 3 分钟）</span><span class="chartkey"><i style="background:var(--blue)"></i>下行<i style="background:var(--pink)"></i>上行</span></div>
             <canvas class="spark" id="sparkNet" height="46"></canvas>
@@ -734,7 +733,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
     </section>
   </main>
 
-  <footer>router-monitor v<span id="ver">1.5.6</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
+  <footer>router-monitor v<span id="ver">1.5.7</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1018,7 +1017,7 @@ function fmtCompact(v){
 /* ---------- 概览 ---------- */
 function renderOverview(d){
   const sys=d.system||{},cpu=d.cpu||{},mem=d.memory||{},net=d.network||{},q=d.quality||{};
-  $("ver").textContent=d.version||"1.5.6";
+  $("ver").textContent=d.version||"1.5.7";
   $("hostname").textContent=sys.hostname||"路由器";
   $("model").textContent=[sys.model,"内核 "+sys.kernel,sys.arch].filter(Boolean).join(" · ")||"—";
   $("kernel").textContent=sys.kernel||"—";
@@ -1099,7 +1098,7 @@ function renderOverview(d){
     +'</span>';
   const ifs=net.interfaces||[];
   const ie=$("ifaces"); ie.innerHTML="";
-  ifs.slice(0,6).forEach(it=>{
+  ifs.forEach(it=>{
     const ipVal=net.ipv4&&net.ipv4[it.name];
     const ip=ipVal?'<span class="ip">'+esc(String(ipVal).split("/")[0])+'</span>':"";
     const st=String(it.state||"unknown").toLowerCase();
@@ -1122,7 +1121,6 @@ function renderOverview(d){
     foot+='<span class="ct">连接追踪 <b style="color:var(--txt)">'+fmtCount(cnt)+' / '+fmtCount(cmax)+'</b><span class="ctbar '+cls+'"><i style="width:'+cp+'%"></i></span></span>';
   }else if(cnt>0){ foot+='<span class="ct">连接追踪 <b style="color:var(--txt)">'+fmtCount(cnt)+'</b></span>'; }
   $("netFoot").innerHTML=foot;
-  $("netMore").textContent=ifs.length>6?("另有 "+(ifs.length-6)+" 个接口，完整明细见“网络”页。"):"";
   $("netChartLabel").textContent=wanScope?"WAN 吞吐（近 3 分钟）":"总吞吐（近 3 分钟）";
 
   const rows=[
