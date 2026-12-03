@@ -50,17 +50,24 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;fl
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.55)}70%{box-shadow:0 0 0 9px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
 
 .navtabs{
-  display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 16px;padding:6px;
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;gap:6px;margin:0 0 16px;padding:6px;
   background:rgba(14,20,31,.86);border:1px solid var(--line);border-radius:13px;
   position:sticky;top:8px;z-index:20;backdrop-filter:blur(12px);
 }
 .navtab{
-  border:1px solid transparent;background:transparent;color:var(--dim);padding:8px 15px;border-radius:9px;
-  cursor:pointer;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:7px;transition:.18s;
+  position:relative;border:1px solid transparent;background:transparent;color:var(--dim);
+  padding:8px clamp(4px,1vw,15px);border-radius:9px;cursor:pointer;
+  font-size:clamp(10px,1vw,13px);font-weight:600;display:flex;align-items:center;justify-content:center;gap:7px;
+  width:100%;min-width:0;white-space:nowrap;transition:.18s;
 }
 .navtab:hover{color:var(--txt);background:rgba(255,255,255,.035)}
 .navtab.on{color:var(--cyan);background:rgba(34,211,238,.12);border-color:rgba(34,211,238,.38)}
 .navbadge{font-size:10px;line-height:1;border-radius:99px;padding:3px 5px;background:var(--red);color:#1b0505;font-weight:800}
+@media(max-width:560px){
+  .navtabs{gap:3px;padding:4px}
+  .navtab{padding:9px 2px}
+  .navbadge{position:absolute;top:1px;right:2px;padding:2px 3px;font-size:9px}
+}
 .page[hidden]{display:none!important}
 
 .grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(12px,.9vw,18px);min-width:0}
@@ -165,15 +172,18 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;fl
 .net-total .n .k{font-size:10.5px;color:var(--dim2)}
 .net-total .n .v{font-size:16px;font-weight:750;font-variant-numeric:tabular-nums;margin-top:3px}
 .net-total .n .v small{font-size:10.5px;color:var(--dim);font-weight:500;margin-left:2px}
-.ifaces{display:flex;flex-direction:column;gap:9px}
-.iface{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;font-size:12px;min-width:0}
+.ifaces{display:flex;flex-direction:column;gap:12px}
+.iface{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:clamp(12px,1.4vw,22px);align-items:center;font-size:12px;min-width:0}
 .iface .nm{display:flex;align-items:center;gap:5px;font-weight:650;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap}
 .iface .nm .iname{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .iface .nm .ip{min-width:0;color:var(--dim2);font-size:10.5px;font-weight:400;overflow:hidden;text-overflow:ellipsis}
 .iface .tag{font-size:9px;line-height:1;padding:2px 4px;border-radius:4px;background:rgba(34,211,238,.12);color:var(--cyan);border:1px solid rgba(34,211,238,.25);font-weight:700;flex:0 0 auto}
 .iface .spd{font-size:9.5px;color:var(--dim2);font-weight:500;flex:0 0 auto}
 .iface .delta{font-size:9.5px;padding:1px 4px;border-radius:4px;background:rgba(248,113,113,.14);color:var(--red);font-weight:700;flex:0 0 auto}
-.iface .rx,.iface .tx{display:flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums;color:var(--dim);justify-content:flex-end;white-space:nowrap}
+.iface .rx,.iface .tx{display:grid;grid-template-columns:11px 84px;align-items:center;column-gap:5px;font-variant-numeric:tabular-nums;color:var(--dim);white-space:nowrap}
+.iface .rx .arr{color:var(--blue)}
+.iface .tx .arr{color:var(--pink)}
+.iface .rate{text-align:right}
 .sdot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:0 0 auto;background:var(--dim2)}
 .sdot.up{background:var(--green);box-shadow:0 0 0 3px rgba(52,211,153,.12)}
 .sdot.down{background:var(--red)}
@@ -724,7 +734,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
     </section>
   </main>
 
-  <footer>router-monitor v<span id="ver">1.5.5</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
+  <footer>router-monitor v<span id="ver">1.5.6</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1008,7 +1018,7 @@ function fmtCompact(v){
 /* ---------- 概览 ---------- */
 function renderOverview(d){
   const sys=d.system||{},cpu=d.cpu||{},mem=d.memory||{},net=d.network||{},q=d.quality||{};
-  $("ver").textContent=d.version||"1.5.5";
+  $("ver").textContent=d.version||"1.5.6";
   $("hostname").textContent=sys.hostname||"路由器";
   $("model").textContent=[sys.model,"内核 "+sys.kernel,sys.arch].filter(Boolean).join(" · ")||"—";
   $("kernel").textContent=sys.kernel||"—";
@@ -1101,9 +1111,8 @@ function renderOverview(d){
     const el=document.createElement("div"); el.className="iface";
     el.title=[it.kind,it.state,it.speed_mbps?fmtLinkSpeed(it.speed_mbps):"",it.duplex,it.mtu?"MTU "+it.mtu:"",it.mac,it.master?"桥接 "+it.master:""].filter(Boolean).join(" · ");
     el.innerHTML='<span class="nm"><i class="sdot '+scls+'"></i><span class="iname">'+esc(it.name)+'</span>'+tag+speed+ip+delta+'</span>'
-      +'<span class="rx"><span style="color:var(--blue)">↓</span>'+fmtBytes(it.rx_rate,true)+'</span>'
-      +'<span style="color:var(--pink)">↑</span>'
-      +'<span class="tx">'+fmtBytes(it.tx_rate,true)+'</span>';
+      +'<span class="rx"><span class="arr">↓</span><span class="rate">'+fmtBytes(it.rx_rate,true)+'</span></span>'
+      +'<span class="tx"><span class="arr">↑</span><span class="rate">'+fmtBytes(it.tx_rate,true)+'</span></span>';
     ie.appendChild(el);
   });
   const cnt=num(net.conntrack_count),cmax=num(net.conntrack_max);

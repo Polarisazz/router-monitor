@@ -1,4 +1,4 @@
-# router-monitor v1.5.5（免 Python 静态版）
+# router-monitor v1.5.6（免 Python 静态版）
 
 路由器状态监控面板，直接读取 Linux `/proc`、`/sys`、`iw`、DHCP/ARP 和 conntrack。提供五页签：**概览、网络、设备、历史与告警、运维**。
 
@@ -10,7 +10,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 
 > 预览图使用 `--demo` 演示数据渲染，只用于展示布局；正式启动不会生成演示数据。
 
-## v1.5.0 / v1.5.1 / v1.5.2 / v1.5.3 / v1.5.4 / v1.5.5 新增内容
+## v1.5.0 / v1.5.1 / v1.5.2 / v1.5.3 / v1.5.4 / v1.5.5 / v1.5.6 新增内容
 
 - 新增 **WAN 质量探测**：TCP 延迟、抖动、丢包、DNS 解析耗时；探测目标和间隔可配置。
 - 新增 **网络页**：WAN 状态、断开原因、协商速率、IPv4、conntrack、全部网卡 RX/TX、包数、错误/丢包、MTU、MAC、桥接关系和链路状态。
@@ -31,6 +31,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 - **SWAP 未配置**时显示“未配置（仅用物理内存）”，不再显示空白进度条。
 - 存储列表固定 **`/tmp` 在 `/mnt` 上方，并将 `/mnt` 置底**。
 - 大屏布局铺满可用宽度；首行 CPU、内存、系统信息等宽等高，移动端表格只在自身容器内横向滚动。
+- v1.5.6 将顶部五个页签改为 **等宽五列**，自动均分整行；流量列表行距与存储列一致，上下行速率按固定列对齐。
 
 ## 文件说明
 
@@ -106,7 +107,7 @@ http://192.168.31.1:8091/
 
 路由器只读取 `VERSION`、`SHA256SUMS`、二进制、网页和脚本，不需要在路由器里保存 GitHub 密码或 Token，也不需要 Python。更新只需要 `curl`（或可用的 `wget`）和一个 SHA-256 工具。
 
-### 升级到 v1.5.5
+### 升级到 v1.5.6
 
 如果当前的 `/data` 空间充足，打开“运维”页，依次点击“检查更新”和“立即更新”即可。
 
@@ -114,20 +115,20 @@ http://192.168.31.1:8091/
 
 ```sh
 curl -fsSL -o /tmp/router-monitor-update.sh \
-  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.5/update.sh
+  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.6/update.sh
 ROUTER_MONITOR_DIR=/data/router-monitor \
 ROUTER_MONITOR_START=/data/router-monitor-start.sh \
   sh /tmp/router-monitor-update.sh \
-  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.5
+  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.6
 ```
 
-这条命令会把本机升级到 v1.5.5，同时安装新的启动器、更新器和网页。升级后打开“运维”页即可使用网页按钮：
+这条命令会把本机升级到 v1.5.6，同时安装新的启动器、更新器和网页。升级后打开“运维”页即可使用网页按钮：
 
 1. 点击“检查更新”确认远端版本。
 2. 点击“立即更新”下载、校验并自动重启服务。
 3. 更新成功后页面会自动刷新；失败时会自动回滚并显示原因。
 
-如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.5.5` 改成 `@latest`。
+如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.5.6` 改成 `@latest`。
 
 ### 检查更新
 
@@ -162,8 +163,8 @@ sh /data/router-monitor/update.sh --list-backups
 # 回滚到最近一次更新前备份
 sh /data/router-monitor/update.sh --rollback
 
-# 回滚到指定备份
-sh /data/router-monitor/update.sh --rollback --backup 20261203-012345-1.5.4-to-1.5.5
+# 回滚到指定备份（备份目录名先用 --list-backups 查看）
+sh /data/router-monitor/update.sh --rollback --backup 备份目录名
 ```
 
 ### 更新流程
