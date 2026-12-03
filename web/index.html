@@ -540,7 +540,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
             <div class="cmeta" id="wifiState">-</div>
           </div>
           <div class="wifi-ifaces" id="wifiIfaces"></div>
-          <div class="info-box" id="wifiHint">优先使用 <b>iw</b> 与 <b>hostapd_cli</b> 读取无线信息。没有噪声数据时显示“—”，不会伪造 SNR。</div>
+          <div class="info-box" id="wifiHint">自动组合 <b>ubus / iw / hostapd / iwinfo / 桥表</b> 读取无线客户端。没有噪声数据时显示“—”，不会伪造 SNR。</div>
           <div class="table-wrap" style="margin-top:12px">
             <table>
               <thead><tr>
@@ -742,7 +742,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
     </section>
   </main>
 
-  <footer>router-monitor v<span id="ver">1.5.10</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
+  <footer>router-monitor v<span id="ver">1.5.11</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1026,7 +1026,7 @@ function fmtCompact(v){
 /* ---------- 概览 ---------- */
 function renderOverview(d){
   const sys=d.system||{},cpu=d.cpu||{},mem=d.memory||{},net=d.network||{},q=d.quality||{};
-  $("ver").textContent=d.version||"1.5.10";
+  $("ver").textContent=d.version||"1.5.11";
   $("hostname").textContent=sys.hostname||"路由器";
   $("model").textContent=[sys.model,"内核 "+sys.kernel,sys.arch].filter(Boolean).join(" · ")||"—";
   $("kernel").textContent=sys.kernel||"—";
@@ -1223,7 +1223,8 @@ function renderNetworkPage(d){
   $("wanDetailList").innerHTML=rows.map(r=>'<div class="sysrow"><span class="k">'+esc(r[0])+'</span><span class="v">'+esc(r[1])+'</span></div>').join("");
 
   const ifs=wifi.interfaces||[],clients=wifi.clients||[];
-  $("wifiState").textContent=wifi.available?(ifs.length+" 个无线接口 · "+clients.length+" 个客户端"):"不可用";
+  const wifiSource=String(wifi.source||"").trim();
+  $("wifiState").textContent=wifi.available?(ifs.length+" 个无线接口 · "+clients.length+" 个客户端"+(wifiSource?" · 来源 "+wifiSource:"")+(wifi.error?" · 采集异常":"")):"不可用";
   const wi=$("wifiIfaces"); wi.innerHTML="";
   ifs.forEach(it=>{
     const el=document.createElement("div"); el.className="wifi-iface";
@@ -1231,11 +1232,15 @@ function renderNetworkPage(d){
     wi.appendChild(el);
   });
   $("wifiHint").innerHTML=wifi.available
-    ? '无线客户端来自 <b>iw station dump</b>，IP / 主机名由 ARP 与 DHCP 补充。没有噪声数据时显示“—”，不会伪造 SNR。'
-    : ('Wi-Fi 数据不可用：<b>'+esc(wifi.error||"未找到 iw 或无线接口")+'</b>。有线网络监控不受影响。');
+    ? ('数据来源：<b>'+esc(wifiSource||"无线驱动")+'</b>。IP / 主机名由 ARP 与 DHCP 补充；没有噪声数据时显示“—”，不会伪造 SNR。'
+      +(wifi.error?'<br><b>采集提示：</b>'+esc(wifi.error):""))
+    : ('Wi-Fi 数据不可用：<b>'+esc(wifi.error||"未找到无线接口")+'</b>。有线网络监控不受影响。');
   const wb=$("wifiClientsBody"); wb.innerHTML="";
   if(!clients.length){
-    wb.innerHTML='<tr><td colspan="11" class="empty">'+(wifi.available?"当前没有无线客户端数据":"未发现无线接口")+'</td></tr>';
+    const empty=wifi.available?
+      (wifi.error?("采集失败："+wifi.error):"当前没有在线无线客户端"):
+      ("未发现无线接口"+(wifi.error?"："+wifi.error:""));
+    wb.innerHTML='<tr><td colspan="11" class="empty">'+esc(empty)+'</td></tr>';
   }else{
     clients.forEach(c=>{
       const signal=num(c.signal_dbm),noise=num(c.noise_dbm),snr=num(c.snr_db);
