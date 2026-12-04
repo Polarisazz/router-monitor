@@ -482,15 +482,23 @@ probe_update_mirrors() {
         esac
     fi
 
-    # jsDelivr 的版本目录和 GitHub raw 都可能被 CDN 缓存旧版本。
-    # GitHub 标签/Atom 只在尚未发现高于本机的版本时查询，减少慢网络下的请求。
-    NEED_MORE_VERSION_SOURCES=0
-    if [ -z "$BEST_VER" ] || ! version_is_newer "$BEST_VER" "$LOCAL_VER"; then
-        NEED_MORE_VERSION_SOURCES=1
-    fi
-
-    if [ -z "${RM_UPDATE_MIRRORS:-}" ] && [ "$NEED_MORE_VERSION_SOURCES" = "1" ]; then
+    # jsDelivr 的版本目录、@latest 和 GitHub raw 都可能被 CDN 缓存旧版本。
+    # GitHub 标签是不可变引用，必须始终参与比较；否则当 raw/main 缓存停在
+    # 某个中间版本（如 1.6.0）时，会误判为“已有更新”而错过更高的标签（1.6.1）。
+    if [ -z "${RM_UPDATE_MIRRORS:-}" ]; then
         GITHUB_TAGS="$(discover_github_tags || true)"
+        if [ -z "$GITHUB_TAGS" ]; then
+            for ATOM_URL in \
+                "https://github.com/Polarisazz/router-monitor/tags.atom?rm=$STAMP" \
+                "https://github.com/Polarisazz/router-monitor/releases.atom?rm=$STAMP"
+            do
+                ATOM_XML="$(http_get "$ATOM_URL")"
+                [ -n "$ATOM_XML" ] || continue
+                ATOM_VERS="$(printf '%s' "$ATOM_XML" | tr '<' '\n' \
+                    | sed -n 's#^title>\(v\{0,1\}[0-9][0-9A-Za-z._-]*\).*#\1#p')"
+                GITHUB_TAGS="$GITHUB_TAGS $ATOM_VERS"
+            done
+        fi
         for GITHUB_VER in $GITHUB_TAGS; do
             GITHUB_VER="${GITHUB_VER#v}"
             case "$GITHUB_VER" in
@@ -500,28 +508,6 @@ probe_update_mirrors() {
                 BEST_VER="$GITHUB_VER"
                 BEST_BASE="https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@$GITHUB_VER"
             fi
-        done
-    fi
-
-    if [ -z "${RM_UPDATE_MIRRORS:-}" ] && [ "$NEED_MORE_VERSION_SOURCES" = "1" ]; then
-        for ATOM_URL in \
-            "https://github.com/Polarisazz/router-monitor/tags.atom?rm=$STAMP" \
-            "https://github.com/Polarisazz/router-monitor/releases.atom?rm=$STAMP"
-        do
-            ATOM_XML="$(http_get "$ATOM_URL")"
-            [ -n "$ATOM_XML" ] || continue
-            ATOM_VERS="$(printf '%s' "$ATOM_XML" | tr '<' '\n' \
-                | sed -n 's#^title>\(v\{0,1\}[0-9][0-9A-Za-z._-]*\).*#\1#p')"
-            for ATOM_VER in $ATOM_VERS; do
-                ATOM_VER="${ATOM_VER#v}"
-                case "$ATOM_VER" in
-                    ''|*[!0-9A-Za-z._-]*) continue ;;
-                esac
-                if [ -z "$BEST_VER" ] || version_is_newer "$ATOM_VER" "$BEST_VER"; then
-                    BEST_VER="$ATOM_VER"
-                    BEST_BASE="https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@$ATOM_VER"
-                fi
-            done
         done
     fi
 
