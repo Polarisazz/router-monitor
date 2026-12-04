@@ -45,6 +45,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 ```text
 router-monitor-go/
 ├── router-monitor              Linux ARM64 静态二进制
+├── src/                        Go 后端源码与单元测试
 ├── VERSION                     当前版本号
 ├── SHA256SUMS                  更新文件校验值
 ├── web/index.html              单文件前端（无外部 CDN）
@@ -62,6 +63,18 @@ router-monitor-go/
 ├── preview.png
 ├── LICENSE
 └── README.md
+```
+
+## 源码与本地构建
+
+完整 Go 源码位于 [`src/`](src/README.md)，前端源码为 `web/index.html`，没有第三方 Go 依赖。
+
+```sh
+cd src
+go test ./...
+go vet ./...
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
+  go build -buildvcs=false -trimpath -ldflags="-s -w" -o ../router-monitor .
 ```
 
 安装后主要路径：
