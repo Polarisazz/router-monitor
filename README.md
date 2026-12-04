@@ -1,4 +1,4 @@
-# router-monitor v1.6.0（免 Python 静态版）
+# router-monitor v1.6.1（免 Python 静态版）
 
 路由器状态监控面板，直接读取 Linux `/proc`、`/sys`、`iw`、DHCP/ARP 和 conntrack。提供六页签：**概览、网络、设备、历史与告警、WOL 唤醒、运维**。
 
@@ -42,6 +42,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 - v1.6.0 集成 **WOL 网络唤醒** 独立页签：图形化添加、编辑、删除设备，单台 / 全部唤醒，在线设备一键预填，唤醒历史与结果；设备表持久化到 `/data/router-monitor/wol.json`。
 - v1.6.0 支持 **巴法云 / 小爱同学**：TCP 长连接、每 30 秒心跳、断线重连，收到 `on` 后发送魔术包并在 3 秒后自动复位开关；无需 Python、`nc` 或 `ether-wake`。
 - v1.6.0 安装器和更新器都会幂等注册 `firewall.router_monitor`（`type=script`、`reload=1`），升级后仍保持开机自启；WOL 页直接显示自启动状态。
+- v1.6.1 修复发布校验值按 Windows CRLF 生成、导致更新器下载 LF 文件后 SHA-256 不一致的问题；新增 `.gitattributes` 统一文本文件使用 LF，避免同类问题再次出现。
 
 ## 文件说明
 
@@ -142,7 +143,7 @@ http://192.168.31.1:8091/
 
 路由器只读取 `VERSION`、`SHA256SUMS`、二进制、网页和脚本，不需要在路由器里保存 GitHub 密码或 Token，也不需要 Python。更新只需要 `curl`（或可用的 `wget`）和一个 SHA-256 工具。
 
-### 升级到 v1.6.0
+### 升级到 v1.6.1
 
 如果当前的 `/data` 空间充足，打开“运维”页，依次点击“检查更新”和“立即更新”即可。
 
@@ -150,20 +151,20 @@ http://192.168.31.1:8091/
 
 ```sh
 curl -fsSL -o /tmp/router-monitor-update.sh \
-  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.6.0/update.sh
+  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.6.1/update.sh
 ROUTER_MONITOR_DIR=/data/router-monitor \
 ROUTER_MONITOR_START=/data/router-monitor-start.sh \
   sh /tmp/router-monitor-update.sh \
-  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.6.0
+  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.6.1
 ```
 
-这条命令会把本机升级到 v1.6.0，同时安装新的启动器、更新器和网页。升级后打开“运维”页即可使用网页按钮：
+这条命令会把本机升级到 v1.6.1，同时安装新的启动器、更新器和网页。升级后打开“运维”页即可使用网页按钮：
 
 1. 点击“检查更新”确认远端版本。
 2. 点击“立即更新”下载、校验并自动重启服务。
 3. 更新成功后页面会自动刷新；失败时会自动回滚并显示原因。
 
-如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.6.0` 改成 `@latest`。
+如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.6.1` 改成 `@latest`。
 
 ### 检查更新
 
