@@ -732,6 +732,19 @@ install_components() {
     return 0
 }
 
+ensure_autostart() {
+    [ -f "$START" ] || return 0
+    command -v uci >/dev/null 2>&1 || return 0
+    uci -q delete firewall.router_monitor 2>/dev/null || true
+    uci set firewall.router_monitor=include || return 1
+    uci set firewall.router_monitor.type='script' || return 1
+    uci set firewall.router_monitor.path="$START" || return 1
+    uci set firewall.router_monitor.enabled='1' || return 1
+    uci set firewall.router_monitor.reload='1' || return 1
+    uci commit firewall || return 1
+    return 0
+}
+
 start_and_check() {
     HEALTH_PORT=""
     if ! sh "$START" start; then
@@ -951,6 +964,12 @@ stop_service || die "停止当前服务失败，未改动已安装文件"
 
 say "安装新版本..."
 install_components "$WORK" || auto_rollback "写入新版本文件失败"
+
+if ensure_autostart; then
+    say "开机自启已确认：firewall.router_monitor"
+else
+    warn "未能注册 firewall.router_monitor，开机自启可能失效；可重新执行 install.sh 修复"
+fi
 
 say "启动新版本..."
 start_and_check || auto_rollback "新版本启动或健康检查失败"

@@ -1,6 +1,6 @@
-# router-monitor v1.5.13（免 Python 静态版）
+# router-monitor v1.6.0（免 Python 静态版）
 
-路由器状态监控面板，直接读取 Linux `/proc`、`/sys`、`iw`、DHCP/ARP 和 conntrack。提供五页签：**概览、网络、设备、历史与告警、运维**。
+路由器状态监控面板，直接读取 Linux `/proc`、`/sys`、`iw`、DHCP/ARP 和 conntrack。提供六页签：**概览、网络、设备、历史与告警、WOL 唤醒、运维**。
 
 这一版使用 **Go 静态二进制**，不需要 Python、`python3`、opkg、pip、LuCI、CDN 或前端构建工具，适合小米路由器 RC06（IPQ9574 / aarch64 / OpenWrt 18.06）这类系统。
 
@@ -10,7 +10,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 
 > 预览图使用 `--demo` 演示数据渲染，只用于展示布局；正式启动不会生成演示数据。
 
-## v1.5.0 / v1.5.1 / v1.5.2 / v1.5.3 / v1.5.4 / v1.5.5 / v1.5.6 / v1.5.7 / v1.5.8 / v1.5.9 / v1.5.10 / v1.5.11 / v1.5.12 / v1.5.13 新增内容
+## v1.5.0 ～ v1.6.0 新增内容
 
 - 新增 **WAN 质量探测**：TCP 延迟、抖动、丢包、DNS 解析耗时；探测目标和间隔可配置。
 - 新增 **网络页**：WAN 状态、断开原因、协商速率、IPv4、conntrack、全部网卡 RX/TX、包数、错误/丢包、MTU、MAC、桥接关系和链路状态。
@@ -39,6 +39,9 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 - v1.5.11 修复部分小米 / OpenWrt 固件上 `iw station dump` 返回空导致 Wi-Fi 页面显示 0 个客户端的问题：优先读取 `ubus call hostapd.<接口> get_clients`，再合并 `iw`、hostapd 控制套接字、`iwinfo assoclist` 和桥转发表；自动合并 `wl*` 与 `wifi*` 镜像接口，并在诊断包的 `wifi_probe` 中保留各来源的原始结果。
 - v1.5.12 针对小米 `qcawifi` 的 `iwinfo assoclist` 表格补充速率、收发字节和空闲时间解析，并增加 `ubus call iwinfo assoclist` 结构化来源；连接时长未知时显示 `—`，不再显示误导性的 0 秒。
 - v1.5.13 让 WiFi 客户端继承无线接口的信道，并用可用性标记区分真实的 `0` 与数据源未提供的重试/失败计数；未知值显示 `—`，不再伪装成真实统计。
+- v1.6.0 集成 **WOL 网络唤醒** 独立页签：图形化添加、编辑、删除设备，单台 / 全部唤醒，在线设备一键预填，唤醒历史与结果；设备表持久化到 `/data/router-monitor/wol.json`。
+- v1.6.0 支持 **巴法云 / 小爱同学**：TCP 长连接、每 30 秒心跳、断线重连，收到 `on` 后发送魔术包并在 3 秒后自动复位开关；无需 Python、`nc` 或 `ether-wake`。
+- v1.6.0 安装器和更新器都会幂等注册 `firewall.router_monitor`（`type=script`、`reload=1`），升级后仍保持开机自启；WOL 页直接显示自启动状态。
 
 ## 文件说明
 
@@ -81,6 +84,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
 
 ```text
 /data/router-monitor/              二进制、网页、配置、日志、历史、备份
+/data/router-monitor/wol.json      WOL 设备、广播地址、巴法主题和设置
 /data/router-monitor-start.sh      持久化启动器
 /etc/config/firewall               include: firewall.router_monitor
 ```
@@ -121,13 +125,24 @@ http://192.168.31.1:8091/
 
 若修改了端口，以 `/data/router-monitor/config.json` 中的 `port` 为准。页面口令也在这个文件中设置。
 
+## WOL 网络唤醒
+
+打开 **WOL 唤醒** 页签：
+
+1. 在右侧填写设备名称和 MAC；可从“当前在线设备”下拉框预填，广播地址通常留空。
+2. 需要小爱同学控制时，在巴法云控制台创建 **TCP 主题（type=3）**，把主题填到设备上，再填写 32 位巴法云私钥并启用。
+3. 点击“保存设备”，列表中会出现“唤醒 / 编辑 / 删除”按钮。
+4. “全部唤醒”只会唤醒已启用的设备；停用的设备不参与巴法订阅。
+
+路由器会同时向设备广播地址、所选接口的 IPv4 广播地址和 `255.255.255.255` 发送，端口默认 `9`，并额外尝试一次 `9` 端口。WOL 只能开机，不能关机。
+
 ## 从 GitHub 手动更新
 
 更新源是一个**公开可读**的 GitHub 仓库目录。默认通过 jsDelivr 的 GitHub 只读镜像分发；更新器会同时读取 fastly、gcore、cdn 三个节点的 `VERSION`、全部版本候选和 GitHub 标签，选择最高版本后改用不可变的 `@<版本号>` 地址下载。若 CDN 缓存仍落后于本机版本，它会继续探测后续补丁标签；单个节点连接被重置时会自动切换节点或 GitHub raw。
 
 路由器只读取 `VERSION`、`SHA256SUMS`、二进制、网页和脚本，不需要在路由器里保存 GitHub 密码或 Token，也不需要 Python。更新只需要 `curl`（或可用的 `wget`）和一个 SHA-256 工具。
 
-### 升级到 v1.5.13
+### 升级到 v1.6.0
 
 如果当前的 `/data` 空间充足，打开“运维”页，依次点击“检查更新”和“立即更新”即可。
 
@@ -135,20 +150,20 @@ http://192.168.31.1:8091/
 
 ```sh
 curl -fsSL -o /tmp/router-monitor-update.sh \
-  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.13/update.sh
+  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.6.0/update.sh
 ROUTER_MONITOR_DIR=/data/router-monitor \
 ROUTER_MONITOR_START=/data/router-monitor-start.sh \
   sh /tmp/router-monitor-update.sh \
-  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.5.13
+  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.6.0
 ```
 
-这条命令会把本机升级到 v1.5.13，同时安装新的启动器、更新器和网页。升级后打开“运维”页即可使用网页按钮：
+这条命令会把本机升级到 v1.6.0，同时安装新的启动器、更新器和网页。升级后打开“运维”页即可使用网页按钮：
 
 1. 点击“检查更新”确认远端版本。
 2. 点击“立即更新”下载、校验并自动重启服务。
 3. 更新成功后页面会自动刷新；失败时会自动回滚并显示原因。
 
-如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.5.13` 改成 `@latest`。
+如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.6.0` 改成 `@latest`。
 
 ### 检查更新
 

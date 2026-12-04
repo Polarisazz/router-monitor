@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const version = "1.5.13"
+const version = "1.6.0"
 const historySeconds = 180
 
 type TempPoint [2]interface{}
@@ -725,6 +725,9 @@ func main() {
 	s.setHistoryFile(historyFileName(cfg.DataDir))
 	s.quality = newQualityProbe(cfg)
 	s.notify = newNotifier(cfg)
+	wol := newWOLManager(cfg.DataDir)
+	wol.start()
+	defer wol.stopLoop()
 	s.sampleOnce()
 	stop := make(chan struct{})
 	defer close(stop)
@@ -740,7 +743,7 @@ func main() {
 			LogFile:      filepath.Join(cfg.DataDir, "monitor.log"),
 			UpdateScript: filepath.Join(cfg.DataDir, "update.sh"),
 			StartScript:  "/data/router-monitor-start.sh",
-		}),
+		}, wol),
 		ReadHeaderTimeout: 8 * time.Second,
 	}
 	logLine("router-monitor %s 启动：http://%s/  (demo=%s, interval=%ss, runtime=go)",

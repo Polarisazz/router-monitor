@@ -22,28 +22,37 @@ type appPaths struct {
 	StartScript  string
 }
 
-func makeMuxWithOptions(s *sampler, webDir, token string, paths appPaths) http.Handler {
+func makeMuxWithOptions(s *sampler, webDir, token string, paths appPaths, managers ...*wolManager) http.Handler {
 	basic := makeMuxBasic(s, webDir, token)
 	updates := newUpdateController(paths)
+	var wol *wolManager
+	if len(managers) > 0 && managers[0] != nil {
+		wol = managers[0]
+	} else {
+		wol = newWOLManager(paths.DataDir)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/history", "/api/history.csv", "/api/logs", "/api/diagnostics",
 			"/api/config/export", "/api/config/import", "/api/updates",
-			"/api/update/check", "/api/update/apply", "/api/update/rollback":
+			"/api/update/check", "/api/update/apply", "/api/update/rollback",
+			"/api/wol", "/api/wol/devices", "/api/wol/wake", "/api/wol/settings":
 			securityHeaders(w)
 			if !requestTokenOK(token, r) {
 				writeJSON(w, http.StatusUnauthorized, map[string]interface{}{"error": "unauthorized"})
 				return
 			}
-			handleOps(w, r, s, paths, updates)
+			handleOps(w, r, s, paths, updates, wol)
 		default:
 			basic.ServeHTTP(w, r)
 		}
 	})
 }
 
-func handleOps(w http.ResponseWriter, r *http.Request, s *sampler, paths appPaths, updates *updateController) {
+func handleOps(w http.ResponseWriter, r *http.Request, s *sampler, paths appPaths, updates *updateController, wol *wolManager) {
 	switch r.URL.Path {
+	case "/api/wol", "/api/wol/devices", "/api/wol/wake", "/api/wol/settings":
+		handleWOL(w, r, s, wol, paths)
 	case "/api/history":
 		requireGET(w, r, func() {
 			rangeName := r.URL.Query().Get("range")
@@ -95,6 +104,7 @@ func handleOps(w http.ResponseWriter, r *http.Request, s *sampler, paths appPath
 				"alerts":  snap.Alerts, "history_points": s.historyCount(),
 				"update_history": readUpdateHistory(paths.DataDir),
 				"log_tail":       redactSecrets(strings.Join(readTailLines(paths.LogFile, 50), "\n"), cfg),
+				"wol":            wolDiagnostics(wol),
 			}
 			data, err := json.MarshalIndent(diag, "", "  ")
 			if err != nil {

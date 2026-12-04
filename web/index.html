@@ -50,7 +50,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;fl
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.55)}70%{box-shadow:0 0 0 9px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
 
 .navtabs{
-  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;gap:6px;margin:0 0 16px;padding:6px;
+  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:stretch;gap:6px;margin:0 0 16px;padding:6px;
   background:rgba(14,20,31,.86);border:1px solid var(--line);border-radius:13px;
   position:sticky;top:8px;z-index:20;backdrop-filter:blur(12px);
 }
@@ -328,6 +328,37 @@ input[type=file].input{padding:6px;color:var(--dim)}
 @media(max-width:1500px){.update-overview{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.update-overview{grid-template-columns:1fr}}
 
+/* WOL */
+.wol-form .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:11px}
+.wol-form .field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.wol-form .field.full{grid-column:span 2}
+.wol-form label{font-size:11px;color:var(--dim2)}
+.wol-form .input{width:100%}
+.wol-form .input[type=checkbox]{width:auto}
+.wol-check{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);padding-top:20px}
+.wol-check input{accent-color:var(--cyan);width:16px;height:16px}
+.wol-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.wol-actions .btn{padding:4px 8px;font-size:11px}
+.wol-state{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:11px}
+.wol-state .item{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;min-width:0}
+.wol-state .item .k{font-size:10.5px;color:var(--dim2)}
+.wol-state .item .v{font-size:13px;font-weight:650;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wol-mono{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;font-size:11.5px;color:var(--dim)}
+.wol-iface-list{display:flex;flex-direction:column;gap:5px;margin-top:10px;font-size:11.5px;color:var(--dim)}
+.wol-iface-list .row{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed rgba(31,44,61,.6)}
+.wol-iface-list .row:last-child{border-bottom:none}
+.wol-iface-list b{color:var(--txt);font-weight:650}
+.wol-candidate{max-width:100%}
+.wol-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:11px}
+.wol-metrics .item{background:rgba(10,15,23,.42);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.wol-metrics .item .k{font-size:10px;color:var(--dim2);white-space:nowrap}
+.wol-metrics .item .v{font-size:15px;font-weight:700;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wol-table td{padding-top:7px;padding-bottom:7px}
+.wol-table .mac{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;color:var(--dim)}
+.wol-table .result.ok{color:var(--green)}
+.wol-table .result.failed{color:var(--red)}
+@media(max-width:640px){.wol-form .form-grid{grid-template-columns:1fr}.wol-form .field.full{grid-column:span 1}.wol-state,.wol-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 /* Toast / auth */
 .toast{
   position:fixed;right:18px;bottom:18px;z-index:80;max-width:min(420px,calc(100vw - 36px));
@@ -388,6 +419,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
     <button class="navtab" type="button" data-page="network">网络</button>
     <button class="navtab" type="button" data-page="devices">设备</button>
     <button class="navtab" type="button" data-page="history">历史与告警 <span class="navbadge" id="alertBadge" hidden>0</span></button>
+    <button class="navtab" type="button" data-page="wol">WOL 唤醒</button>
     <button class="navtab" type="button" data-page="ops">运维</button>
   </nav>
 
@@ -657,6 +689,99 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
       </div>
     </section>
 
+    <section class="page" id="page-wol" hidden>
+      <div class="grid">
+        <section class="card span-8">
+          <div class="chead">
+            <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="1.8"><path d="M12 3v9"/><path d="M6.5 6.5a8 8 0 1 0 11 0"/><path d="M8.5 9.5a5 5 0 1 0 7 0"/></svg></span>网络唤醒 · Wake-on-LAN</div>
+            <div class="cmeta"><span id="wolDeviceCount">0</span> 台设备 · <span id="wolBemfaBadge" class="badge">未启用</span></div>
+          </div>
+          <div class="info-box">
+            路由器直接发送标准 102 字节魔术包，支持单台唤醒、全部唤醒，以及巴法云 / 小爱同学 <b>on</b> 指令触发。设备表保存在 <code>/data/router-monitor/wol.json</code>，升级不会丢失。
+          </div>
+          <div class="wol-metrics">
+            <div class="item"><div class="k">设备总数</div><div class="v" id="wolMetricDevices">0</div></div>
+            <div class="item"><div class="k">已启用</div><div class="v" id="wolMetricEnabled">0</div></div>
+            <div class="item"><div class="k">巴法主题</div><div class="v" id="wolMetricTopics">0</div></div>
+            <div class="item"><div class="k">累计唤醒</div><div class="v" id="wolMetricWakes">0</div></div>
+          </div>
+          <div class="form-row">
+            <button class="btn primary" type="button" id="wolWakeAllBtn">全部唤醒</button>
+            <button class="btn" type="button" id="wolRefreshBtn">刷新状态</button>
+            <span class="update-note">广播地址留空时自动使用所选接口的 IPv4 广播地址，并同时尝试 <code>255.255.255.255:9</code>。</span>
+          </div>
+          <div class="table-wrap" style="margin-top:12px">
+            <table class="wol-table">
+              <thead><tr><th>设备</th><th>MAC</th><th>广播地址</th><th class="num">端口</th><th>巴法主题</th><th>最近唤醒</th><th>结果</th><th>操作</th></tr></thead>
+              <tbody id="wolDevicesBody"></tbody>
+            </table>
+          </div>
+          <div class="statusline" id="wolListStatus">正在读取 WOL 设备…</div>
+        </section>
+
+        <section class="card span-4 wol-form">
+          <div class="chead">
+            <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg></span><span id="wolFormTitle">添加设备</span></div>
+            <div class="cmeta">名称与 MAC 为必填</div>
+          </div>
+          <form id="wolDeviceForm" autocomplete="off">
+            <label class="cmeta" for="wolCandidateSelect">从当前在线设备预填</label>
+            <select class="input wol-candidate" id="wolCandidateSelect" style="width:100%;margin-top:5px">
+              <option value="">选择在线设备…</option>
+            </select>
+            <div class="form-grid">
+              <div class="field"><label for="wolName">设备名称</label><input class="input" id="wolName" maxlength="64" placeholder="例如：书房电脑" required></div>
+              <div class="field"><label for="wolMAC">MAC 地址</label><input class="input" id="wolMAC" placeholder="AA:BB:CC:DD:EE:FF" required></div>
+              <div class="field"><label for="wolBroadcast">广播地址（可留空）</label><input class="input" id="wolBroadcast" placeholder="自动探测，例如 192.168.31.255"></div>
+              <div class="field"><label for="wolPort">WOL 端口</label><input class="input" id="wolPort" type="number" min="1" max="65535" value="9"></div>
+              <div class="field full"><label for="wolTopic">巴法云主题（可选）</label><input class="input" id="wolTopic" maxlength="64" placeholder="例如 pc001，需在巴法云创建 TCP 主题"></div>
+              <div class="field full"><label class="wol-check" for="wolEnabled"><input type="checkbox" id="wolEnabled" checked> 启用这台设备（停用后不参与全部唤醒和巴法云订阅）</label></div>
+            </div>
+            <div class="form-row">
+              <button class="btn primary" type="submit" id="wolSaveBtn">保存设备</button>
+              <button class="btn" type="button" id="wolResetBtn">清空 / 取消编辑</button>
+            </div>
+            <div class="statusline" id="wolFormStatus"></div>
+          </form>
+        </section>
+
+        <section class="card span-6 wol-form">
+          <div class="chead">
+            <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></span>唤醒设置</div>
+            <div class="cmeta">接口与巴法云连接参数</div>
+          </div>
+          <form id="wolSettingsForm" autocomplete="off">
+            <div class="form-grid">
+              <div class="field"><label for="wolIface">局域网接口</label><input class="input" id="wolIface" list="wolIfaceList" placeholder="br-lan"><datalist id="wolIfaceList"></datalist></div>
+              <div class="field"><label for="wolSettingsPort">默认 WOL 端口</label><input class="input" id="wolSettingsPort" type="number" min="1" max="65535" value="9"></div>
+              <div class="field full"><label class="wol-check" for="wolBemfaEnabled"><input type="checkbox" id="wolBemfaEnabled"> 启用巴法云 / 小爱同学控制</label></div>
+              <div class="field full"><label for="wolBemfaUID">巴法云私钥（32 位十六进制）</label><input class="input" id="wolBemfaUID" type="password" maxlength="32" placeholder="仅保存在路由器本地"></div>
+              <div class="field"><label for="wolBemfaServer">巴法云服务器</label><input class="input" id="wolBemfaServer" placeholder="bemfa.com"></div>
+              <div class="field"><label for="wolBemfaPort">巴法云端口</label><input class="input" id="wolBemfaPort" type="number" min="1" max="65535" value="8344"></div>
+            </div>
+            <div class="form-row"><button class="btn primary" type="submit" id="wolSettingsSaveBtn">保存设置</button></div>
+            <div class="statusline" id="wolSettingsStatus"></div>
+          </form>
+        </section>
+
+        <section class="card span-6">
+          <div class="chead">
+            <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.8"><path d="M4 12a8 8 0 0 1 16 0"/><path d="M7 12a5 5 0 0 1 10 0"/><circle cx="12" cy="12" r="1.5"/><path d="M12 13.5V20"/></svg></span>运行状态</div>
+            <div class="cmeta">巴法云连接与开机自启</div>
+          </div>
+          <div class="wol-state">
+            <div class="item"><div class="k">巴法云状态</div><div class="v" id="wolBemfaState">未启用</div></div>
+            <div class="item"><div class="k">最近指令</div><div class="v wol-mono" id="wolLastMessage">—</div></div>
+            <div class="item"><div class="k">最近唤醒</div><div class="v" id="wolLastWake">—</div></div>
+            <div class="item"><div class="k">开机自启</div><div class="v" id="wolAutostartBadge">检测中</div></div>
+          </div>
+          <div class="statusline" id="wolBemfaError"></div>
+          <div class="statusline" id="wolAutostartText"></div>
+          <div class="wol-iface-list" id="wolInterfaces"></div>
+        </section>
+      </div>
+    </section>
+
     <section class="page" id="page-ops" hidden>
       <div class="grid">
         <section class="card span-12">
@@ -742,7 +867,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
     </section>
   </main>
 
-  <footer>router-monitor v<span id="ver">1.5.13</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
+  <footer>router-monitor v<span id="ver">1.6.0</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1026,7 +1151,7 @@ function fmtCompact(v){
 /* ---------- 概览 ---------- */
 function renderOverview(d){
   const sys=d.system||{},cpu=d.cpu||{},mem=d.memory||{},net=d.network||{},q=d.quality||{};
-  $("ver").textContent=d.version||"1.5.13";
+  $("ver").textContent=d.version||"1.6.0";
   $("hostname").textContent=sys.hostname||"路由器";
   $("model").textContent=[sys.model,"内核 "+sys.kernel,sys.arch].filter(Boolean).join(" · ")||"—";
   $("kernel").textContent=sys.kernel||"—";
@@ -1384,6 +1509,281 @@ function renderAlerts(alerts){
   }).join("");
 }
 
+/* ---------- WOL 唤醒 ---------- */
+let WOL_DATA = null;
+let WOL_EDIT_ID = "";
+let WOL_LOADING = false;
+let WOL_SETTINGS_DIRTY = false;
+
+function wolStateInfo(status){
+  const state=String(status&&status.state||"disabled");
+  if(state==="connected") return {text:"巴法云已连接",kind:"ok"};
+  if(state==="connecting") return {text:"巴法云连接中",kind:"info"};
+  if(state==="error") return {text:"巴法云异常",kind:"critical"};
+  if(state==="disconnected") return {text:"巴法云已断开",kind:"warning"};
+  return {text:"巴法云未启用",kind:""};
+}
+function setWolBadge(text,kind){
+  const el=$("wolBemfaBadge");
+  if(!el) return;
+  el.textContent=text;
+  el.className="badge"+(kind?" "+kind:"");
+}
+function renderWolDevices(devices){
+  const tbody=$("wolDevicesBody");
+  tbody.innerHTML="";
+  if(!devices.length){
+    tbody.innerHTML='<tr><td colspan="8" class="empty">还没有 WOL 设备。右侧填写名称和 MAC 即可添加。</td></tr>';
+    return;
+  }
+  devices.forEach(dev=>{
+    const tr=document.createElement("tr");
+    const name=esc(dev.name||"未命名")+(dev.enabled?"":' <span class="badge warning">已停用</span>');
+    const topic=dev.topic?esc(dev.topic):'<span class="muted">—</span>';
+    const last=dev.last_wake?fmtTime(dev.last_wake):'<span class="muted">—</span>';
+    let result='<span class="muted">—</span>';
+    if(dev.last_result){
+      const ok=dev.last_result==="success";
+      result='<span class="result '+(ok?"ok":"failed")+'">'+(ok?"成功":"失败")+'</span>';
+    }
+    tr.innerHTML='<td class="pname">'+name+'</td>'
+      +'<td class="mac">'+esc(dev.mac||"—")+'</td>'
+      +'<td>'+esc(dev.broadcast||"自动")+'</td>'
+      +'<td class="num">'+num(dev.port)+'</td>'
+      +'<td>'+topic+'</td>'
+      +'<td>'+last+'</td>'
+      +'<td>'+result+'</td>'
+      +'<td><div class="wol-actions">'
+      +'<button class="btn" type="button" data-wol-action="wake" data-id="'+escAttr(dev.id)+'">唤醒</button>'
+      +'<button class="btn" type="button" data-wol-action="edit" data-id="'+escAttr(dev.id)+'">编辑</button>'
+      +'<button class="btn danger" type="button" data-wol-action="delete" data-id="'+escAttr(dev.id)+'">删除</button>'
+      +'</div></td>';
+    if(dev.last_error) tr.title=dev.last_error;
+    tbody.appendChild(tr);
+  });
+}
+function fillWolCandidates(candidates){
+  const select=$("wolCandidateSelect");
+  select.innerHTML='<option value="">选择在线设备…</option>';
+  candidates.forEach((item,index)=>{
+    const opt=document.createElement("option");
+    opt.value=String(index);
+    opt.textContent=(item.hostname||item.ip||"未知设备")+" · "+item.mac+(item.ip?(" · "+item.ip):"");
+    select.appendChild(opt);
+  });
+}
+function fillWolInterfaces(interfaces){
+  const list=$("wolIfaceList");
+  list.innerHTML="";
+  interfaces.forEach(item=>{
+    const opt=document.createElement("option");
+    opt.value=item.name;
+    list.appendChild(opt);
+  });
+  const box=$("wolInterfaces");
+  if(!interfaces.length){
+    box.innerHTML='<div class="row"><span>没有检测到 IPv4 接口</span></div>';
+    return;
+  }
+  box.innerHTML=interfaces.map(item=>{
+    const state=item.up?'<span class="good">UP</span>':'<span class="dim2">DOWN</span>';
+    return '<div class="row"><span><b>'+esc(item.name)+'</b> · '+state+'</span>'
+      +'<span class="wol-mono">'+esc(item.ipv4||"—")+(item.broadcast?(" → "+esc(item.broadcast)):"")+'</span></div>';
+  }).join("");
+}
+function fillWolSettings(settings){
+  if(WOL_SETTINGS_DIRTY) return;
+  $("wolIface").value=settings.interface||"br-lan";
+  $("wolSettingsPort").value=num(settings.port)||9;
+  $("wolBemfaEnabled").checked=!!settings.bemfa_enabled;
+  $("wolBemfaUID").value=settings.bemfa_uid||"";
+  $("wolBemfaServer").value=settings.bemfa_server||"bemfa.com";
+  $("wolBemfaPort").value=num(settings.bemfa_port)||8344;
+}
+function renderWol(data){
+  WOL_DATA=data;
+  const devices=Array.isArray(data.devices)?data.devices:[];
+  const status=data.status||{};
+  const autostart=data.autostart||{};
+  $("wolDeviceCount").textContent=devices.length;
+  $("wolMetricDevices").textContent=devices.length;
+  $("wolMetricEnabled").textContent=devices.filter(item=>item.enabled).length;
+  $("wolMetricTopics").textContent=devices.filter(item=>item.topic).length;
+  $("wolMetricWakes").textContent=devices.reduce((sum,item)=>sum+num(item.wake_count),0);
+  const info=wolStateInfo(status);
+  setWolBadge(info.text,info.kind);
+  $("wolBemfaState").textContent=info.text;
+  $("wolBemfaState").className="v "+(info.kind==="ok"?"good":(info.kind==="critical"?"bad":(info.kind==="warning"?"warn":"")));
+  $("wolLastMessage").textContent=status.last_message||"—";
+  $("wolLastWake").textContent=status.last_wake?(status.last_wake_name||"设备")+" · "+fmtTime(status.last_wake):"—";
+  $("wolBemfaError").textContent=status.error?("巴法云："+status.error):"";
+  if(autostart.demo){
+    $("wolAutostartBadge").textContent="演示模式";
+    $("wolAutostartBadge").className="v dim2";
+  }else if(autostart.enabled){
+    $("wolAutostartBadge").textContent="已启用";
+    $("wolAutostartBadge").className="v good";
+  }else{
+    $("wolAutostartBadge").textContent="未注册";
+    $("wolAutostartBadge").className="v warn";
+  }
+  $("wolAutostartText").textContent=(autostart.note||"")+(autostart.start_script?(" 启动脚本："+autostart.start_script):"");
+  renderWolDevices(devices);
+  fillWolCandidates(Array.isArray(data.candidates)?data.candidates:[]);
+  fillWolInterfaces(Array.isArray(data.interfaces)?data.interfaces:[]);
+  fillWolSettings(data.settings||{});
+}
+async function loadWol(showToast){
+  if(WOL_LOADING) return;
+  WOL_LOADING=true;
+  $("wolListStatus").textContent="正在读取 WOL 状态…";
+  try{
+    const data=await apiJSON("api/wol");
+    renderWol(data);
+    $("wolListStatus").textContent="已加载 "+((data.devices||[]).length)+" 台设备 · "+new Date().toLocaleTimeString("zh-CN",{hour12:false});
+    if(showToast) toast("WOL 状态已刷新","ok");
+  }catch(e){
+    if(e.message==="需要访问口令") return;
+    $("wolListStatus").textContent="WOL 读取失败："+e.message;
+    setWolBadge("读取失败","critical");
+  }finally{
+    WOL_LOADING=false;
+  }
+}
+function resetWolForm(){
+  WOL_EDIT_ID="";
+  $("wolFormTitle").textContent="添加设备";
+  $("wolName").value="";
+  $("wolMAC").value="";
+  $("wolBroadcast").value="";
+  $("wolPort").value=WOL_DATA&&WOL_DATA.settings?num(WOL_DATA.settings.port)||9:9;
+  $("wolTopic").value="";
+  $("wolEnabled").checked=true;
+  $("wolCandidateSelect").value="";
+  $("wolSaveBtn").textContent="保存设备";
+  $("wolFormStatus").textContent="";
+}
+function editWolDevice(id){
+  const devices=WOL_DATA&&Array.isArray(WOL_DATA.devices)?WOL_DATA.devices:[];
+  const dev=devices.find(item=>item.id===id);
+  if(!dev){ toast("找不到这台设备","error"); return; }
+  WOL_EDIT_ID=id;
+  $("wolFormTitle").textContent="编辑设备";
+  $("wolName").value=dev.name||"";
+  $("wolMAC").value=dev.mac||"";
+  $("wolBroadcast").value=dev.broadcast||"";
+  $("wolPort").value=num(dev.port)||9;
+  $("wolTopic").value=dev.topic||"";
+  $("wolEnabled").checked=!!dev.enabled;
+  $("wolSaveBtn").textContent="保存修改";
+  $("wolFormStatus").textContent="正在编辑："+(dev.name||dev.mac);
+  $("wolName").focus();
+}
+async function saveWolDevice(ev){
+  ev.preventDefault();
+  const payload={
+    name:$("wolName").value.trim(),
+    mac:$("wolMAC").value.trim(),
+    broadcast:$("wolBroadcast").value.trim(),
+    port:num($("wolPort").value,9),
+    topic:$("wolTopic").value.trim(),
+    enabled:$("wolEnabled").checked
+  };
+  if(!payload.name||!payload.mac){ $("wolFormStatus").textContent="名称和 MAC 不能为空。"; return; }
+  if(WOL_EDIT_ID) payload.id=WOL_EDIT_ID;
+  $("wolSaveBtn").disabled=true;
+  $("wolFormStatus").textContent="正在保存…";
+  try{
+    await apiJSON("api/wol/devices",{
+      method:WOL_EDIT_ID?"PUT":"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(payload)
+    });
+    toast(WOL_EDIT_ID?"设备已更新":"设备已添加","ok");
+    resetWolForm();
+    await loadWol();
+  }catch(e){
+    if(e.message==="需要访问口令") return;
+    $("wolFormStatus").textContent="保存失败："+e.message;
+    toast("保存失败："+e.message,"error");
+  }finally{
+    $("wolSaveBtn").disabled=false;
+  }
+}
+async function wakeWolDevice(id,name){
+  try{
+    const data=await apiJSON("api/wol/wake",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})
+    });
+    const sent=data.result&&data.result.sent?data.result.sent:0;
+    toast("已发送唤醒："+(name||"设备")+"（"+sent+" 个广播包）","ok");
+    await loadWol();
+  }catch(e){
+    if(e.message==="需要访问口令") return;
+    toast("唤醒失败："+e.message,"error");
+    await loadWol();
+  }
+}
+async function wakeAllWol(){
+  const count=WOL_DATA&&Array.isArray(WOL_DATA.devices)?WOL_DATA.devices.filter(d=>d.enabled).length:0;
+  if(!count){ toast("没有已启用的 WOL 设备","error"); return; }
+  if(!confirm("确定唤醒全部 "+count+" 台已启用设备吗？")) return;
+  $("wolWakeAllBtn").disabled=true;
+  try{
+    const data=await apiJSON("api/wol/wake",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({all:true})
+    });
+    toast(data.message||"已发送全部唤醒","ok");
+    await loadWol();
+  }catch(e){
+    if(e.message==="需要访问口令") return;
+    toast("全部唤醒失败："+e.message,"error");
+    await loadWol();
+  }finally{
+    $("wolWakeAllBtn").disabled=false;
+  }
+}
+async function deleteWolDevice(id,name){
+  if(!confirm("确定删除 WOL 设备“"+(name||"")+"”吗？")) return;
+  try{
+    await apiJSON("api/wol/devices?id="+encodeURIComponent(id),{method:"DELETE"});
+    toast("设备已删除","ok");
+    if(WOL_EDIT_ID===id) resetWolForm();
+    await loadWol();
+  }catch(e){
+    if(e.message==="需要访问口令") return;
+    toast("删除失败："+e.message,"error");
+  }
+}
+async function saveWolSettings(ev){
+  ev.preventDefault();
+  const payload={
+    interface:$("wolIface").value.trim(),
+    port:num($("wolSettingsPort").value,9),
+    bemfa_enabled:$("wolBemfaEnabled").checked,
+    bemfa_uid:$("wolBemfaUID").value.trim(),
+    bemfa_server:$("wolBemfaServer").value.trim(),
+    bemfa_port:num($("wolBemfaPort").value,8344)
+  };
+  $("wolSettingsSaveBtn").disabled=true;
+  $("wolSettingsStatus").textContent="正在保存设置…";
+  try{
+    await apiJSON("api/wol/settings",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)
+    });
+    WOL_SETTINGS_DIRTY=false;
+    $("wolSettingsStatus").textContent="设置已保存，巴法云连接会立即按新配置重连。";
+    toast("WOL 设置已保存","ok");
+    await loadWol();
+  }catch(e){
+    if(e.message==="需要访问口令") return;
+    $("wolSettingsStatus").textContent="保存失败："+e.message;
+    toast("设置保存失败："+e.message,"error");
+  }finally{
+    $("wolSettingsSaveBtn").disabled=false;
+  }
+}
+
 /* ---------- 运维 ---------- */
 function setUpdateBadge(text,kind){
   const el=$("updateBadge");
@@ -1613,7 +2013,7 @@ async function loadOps(){
 
 /* ---------- 页面切换与数据循环 ---------- */
 function switchPage(name,updateHash=true){
-  if(!["overview","network","devices","history","ops"].includes(name)) name="overview";
+  if(!["overview","network","devices","history","wol","ops"].includes(name)) name="overview";
   CURRENT_PAGE=name;
   $$(".page").forEach(p=>{ p.hidden=p.id!=="page-"+name; });
   $$(".navtab").forEach(b=>b.classList.toggle("on",b.dataset.page===name));
@@ -1625,6 +2025,7 @@ function switchPage(name,updateHash=true){
   if(name==="network"&&LAST) renderNetworkPage(LAST);
   if(name==="devices"&&LAST) renderDevices(LAST);
   if(name==="history"){ renderAlerts(LAST?LAST.alerts||[]:[]); renderHistory(); loadHistory(); }
+  if(name==="wol") loadWol();
   if(name==="ops") loadOps();
 }
 
@@ -1659,6 +2060,7 @@ $("authForm").addEventListener("submit",ev=>{
   if(!value){ $("authErr").textContent="请输入访问口令。"; return; }
   TOKEN=value; storeToken(TOKEN); $("authErr").textContent="";
   tickStats(true); loadHistory(); loadOps();
+  if(CURRENT_PAGE==="wol") loadWol();
 });
 $("authToken").addEventListener("input",()=>{ $("authErr").textContent=""; });
 
@@ -1737,6 +2139,35 @@ $("rollbackBtn").addEventListener("click",async()=>{
     toast("回滚启动失败："+e.message,"error");
     $("rollbackBtn").disabled=false;
   }
+});
+
+$("wolDeviceForm").addEventListener("submit",saveWolDevice);
+$("wolSettingsForm").addEventListener("submit",saveWolSettings);
+$("wolSettingsForm").addEventListener("input",()=>{ WOL_SETTINGS_DIRTY=true; });
+$("wolSettingsForm").addEventListener("change",()=>{ WOL_SETTINGS_DIRTY=true; });
+$("wolWakeAllBtn").addEventListener("click",wakeAllWol);
+$("wolRefreshBtn").addEventListener("click",()=>loadWol(true));
+$("wolResetBtn").addEventListener("click",resetWolForm);
+$("wolCandidateSelect").addEventListener("change",ev=>{
+  const idx=Number(ev.target.value);
+  const list=WOL_DATA&&Array.isArray(WOL_DATA.candidates)?WOL_DATA.candidates:[];
+  if(!Number.isFinite(idx)||!list[idx]) return;
+  const item=list[idx];
+  const fallback="设备-"+(item.mac?item.mac.slice(-5).replace(":",""):"");
+  $("wolName").value=item.hostname||fallback;
+  $("wolMAC").value=item.mac||"";
+  $("wolFormStatus").textContent="已从在线设备预填："+(item.ip||"")+(item.hostname?(" · "+item.hostname):"");
+});
+$("wolDevicesBody").addEventListener("click",ev=>{
+  const btn=ev.target.closest("button[data-wol-action]");
+  if(!btn) return;
+  const id=btn.dataset.id;
+  const devices=WOL_DATA&&Array.isArray(WOL_DATA.devices)?WOL_DATA.devices:[];
+  const dev=devices.find(item=>item.id===id);
+  const action=btn.dataset.wolAction;
+  if(action==="wake") wakeWolDevice(id,dev?dev.name:"");
+  else if(action==="edit") editWolDevice(id);
+  else if(action==="delete") deleteWolDevice(id,dev?dev.name:"");
 });
 
 window.addEventListener("resize",()=>{

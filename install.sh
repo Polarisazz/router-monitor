@@ -134,6 +134,7 @@ if command -v uci >/dev/null 2>&1; then
     uci set firewall.router_monitor.type='script'
     uci set firewall.router_monitor.path="$START"
     uci set firewall.router_monitor.enabled='1'
+    uci set firewall.router_monitor.reload='1'
     uci commit firewall
     say "已配置开机自启：firewall.router_monitor"
 else
