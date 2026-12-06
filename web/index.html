@@ -418,9 +418,9 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
     <button class="navtab on" type="button" data-page="overview">概览</button>
     <button class="navtab" type="button" data-page="network">网络</button>
     <button class="navtab" type="button" data-page="devices">设备</button>
-    <button class="navtab" type="button" data-page="history">历史与告警 <span class="navbadge" id="alertBadge" hidden>0</span></button>
-    <button class="navtab" type="button" data-page="wol">WOL 唤醒</button>
-    <button class="navtab" type="button" data-page="ops">运维</button>
+    <button class="navtab" type="button" data-page="wol">网络唤醒</button>
+    <button class="navtab" type="button" data-page="history">记录/告警 <span class="navbadge" id="alertBadge" hidden>0</span></button>
+    <button class="navtab" type="button" data-page="ops">更新/运维</button>
   </nav>
 
   <main>
@@ -867,7 +867,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
     </section>
   </main>
 
-  <footer>router-monitor v<span id="ver">1.6.2</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
+  <footer>router-monitor v<span id="ver">1.6.3</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1151,7 +1151,7 @@ function fmtCompact(v){
 /* ---------- 概览 ---------- */
 function renderOverview(d){
   const sys=d.system||{},cpu=d.cpu||{},mem=d.memory||{},net=d.network||{},q=d.quality||{};
-  $("ver").textContent=d.version||"1.6.2";
+  $("ver").textContent=d.version||"1.6.3";
   $("hostname").textContent=sys.hostname||"路由器";
   $("model").textContent=[sys.model,"内核 "+sys.kernel,sys.arch].filter(Boolean).join(" · ")||"—";
   $("kernel").textContent=sys.kernel||"—";
@@ -1462,7 +1462,7 @@ function renderDevices(d){
   $("devicesError").textContent=dev.error?("采集提示："+dev.error):(dev.available?"":"采集功能不可用");
 }
 
-/* ---------- 历史与告警 ---------- */
+/* ---------- 记录/告警 ---------- */
 async function loadHistory(){
   $("histMeta").textContent="正在读取历史…";
   try{
@@ -1509,7 +1509,7 @@ function renderAlerts(alerts){
   }).join("");
 }
 
-/* ---------- WOL 唤醒 ---------- */
+/* ---------- 网络唤醒 ---------- */
 let WOL_DATA = null;
 let WOL_EDIT_ID = "";
 let WOL_LOADING = false;
@@ -1784,7 +1784,7 @@ async function saveWolSettings(ev){
   }
 }
 
-/* ---------- 运维 ---------- */
+/* ---------- 更新/运维 ---------- */
 function setUpdateBadge(text,kind){
   const el=$("updateBadge");
   el.textContent=text;
