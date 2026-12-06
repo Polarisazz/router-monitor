@@ -46,7 +46,7 @@ try {
     $remoteDir = "/tmp/$remoteName"
 
     Write-Host "============================================================" -ForegroundColor Cyan
-    Write-Host "  router-monitor v1.6.6 免 Python 部署"
+    Write-Host "  router-monitor v1.6.7 免 Python 部署"
     Write-Host "  本机目录  : $folder"
     Write-Host "  目标路由器: $RouterIp"
     Write-Host "  访问端口  : $Port"
