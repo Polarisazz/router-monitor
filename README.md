@@ -1,4 +1,4 @@
-# router-monitor v1.6.4（免 Python 静态版）
+# router-monitor v1.6.5（免 Python 静态版）
 
 路由器状态监控面板，直接读取 Linux `/proc`、`/sys`、`iw`、DHCP/ARP 和 conntrack。提供五页签：**概览、网络、设备、网络唤醒、运维更新**。
 
@@ -46,6 +46,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 - v1.6.2 修复版本发现逻辑：GitHub 标签现在始终参与比较。此前当 GitHub raw 的 `main/VERSION` 被 CDN 缓存为某个中间版本（例如 `1.6.0`）时，更新器会误以为已发现更新而跳过更高的 `v1.6.1` 标签。
 - v1.6.3 调整顶部页签：**网络唤醒** 移到 **记录/告警** 左侧；页签名称改为“记录/告警”和“更新/运维”。
 - v1.6.4 将“记录/告警”和“更新/运维”合并为 **运维更新** 页：历史曲线与告警在上，更新、备份、日志与诊断在下；顶部页签调整为五列。
+- v1.6.5 优化更新器下载顺序：优先使用 gcore 节点，并把单节点下载超时从 180 秒降到 60 秒。避免 jsDelivr 的 fastly 节点把 `web/index.html` 301 跳转到 GitHub raw 后长时间卡住。
 
 ## 文件说明
 
@@ -146,7 +147,7 @@ http://192.168.31.1:8091/
 
 路由器只读取 `VERSION`、`SHA256SUMS`、二进制、网页和脚本，不需要在路由器里保存 GitHub 密码或 Token，也不需要 Python。更新只需要 `curl`（或可用的 `wget`）和一个 SHA-256 工具。
 
-### 升级到 v1.6.4
+### 升级到 v1.6.5
 
 如果当前的 `/data` 空间充足，打开“运维更新”页，依次点击“检查更新”和“立即更新”即可。
 
@@ -154,20 +155,20 @@ http://192.168.31.1:8091/
 
 ```sh
 curl -fsSL -o /tmp/router-monitor-update.sh \
-  https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.6.4/update.sh
+  https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@1.6.5/update.sh
 ROUTER_MONITOR_DIR=/data/router-monitor \
 ROUTER_MONITOR_START=/data/router-monitor-start.sh \
   sh /tmp/router-monitor-update.sh \
-  --base https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@1.6.4
+  --base https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@1.6.5
 ```
 
-这条命令会把本机升级到 v1.6.4，同时安装新的启动器、更新器和网页。升级后打开“运维更新”页即可使用网页按钮：
+这条命令会把本机升级到 v1.6.5，同时安装新的启动器、更新器和网页。升级后打开“运维更新”页即可使用网页按钮：
 
 1. 点击“检查更新”确认远端版本。
 2. 点击“立即更新”下载、校验并自动重启服务。
 3. 更新成功后页面会自动刷新；失败时会自动回滚并显示原因。
 
-如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.6.4` 改成 `@latest`。
+如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.6.5` 改成 `@latest`。
 
 ### 检查更新
 

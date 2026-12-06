@@ -228,8 +228,8 @@ fetch_file() {
     rm -f "$OUT"
     DOWNLOAD_OK=0
     if command -v curl >/dev/null 2>&1; then
-        if curl -fsSL --http1.1 --retry 2 --retry-delay 1 \
-            --connect-timeout 10 --max-time 180 \
+        if curl -fsSL --http1.1 --retry 1 --retry-delay 1 \
+            --connect-timeout 8 --max-time 60 \
             -A "router-monitor-updater/$LOCAL_VER" -o "$OUT" "$URL" 2>/dev/null; then
             DOWNLOAD_OK=1
         fi
@@ -427,11 +427,11 @@ probe_update_mirrors() {
                 latest|main) ;;
                 *)
                     CANDIDATE_BASES=""
-                    append_candidate_base "https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@$FIXED_VER"
                     append_candidate_base "https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@$FIXED_VER"
+                    append_candidate_base "https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@$FIXED_VER"
                     append_candidate_base "https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@$FIXED_VER"
                     append_candidate_base "https://raw.githubusercontent.com/Polarisazz/router-monitor/$FIXED_VER"
-                    BASE="https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@$FIXED_VER"
+                    BASE="https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@$FIXED_VER"
                     return 0
                     ;;
             esac
@@ -439,7 +439,9 @@ probe_update_mirrors() {
         *) [ -n "${RM_UPDATE_MIRRORS:-}" ] || return 0 ;;
     esac
 
-    MIRRORS="${RM_UPDATE_MIRRORS:-https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@latest https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@latest https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest}"
+    # gcore 对 web/index.html 直接返回文件；fastly 可能缓存 301 跳转到
+    # raw.githubusercontent.com，弱网下会长时间卡住，因此把 gcore 放在首位。
+    MIRRORS="${RM_UPDATE_MIRRORS:-https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@latest https://fastly.jsdelivr.net/gh/Polarisazz/router-monitor@latest https://cdn.jsdelivr.net/gh/Polarisazz/router-monitor@latest}"
     LOOK_MIRRORS="$MIRRORS"
     BEST_VER=""
     BEST_BASE=""
