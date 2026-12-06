@@ -50,7 +50,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;fl
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.55)}70%{box-shadow:0 0 0 9px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
 
 .navtabs{
-  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:stretch;gap:6px;margin:0 0 16px;padding:6px;
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;gap:6px;margin:0 0 16px;padding:6px;
   background:rgba(14,20,31,.86);border:1px solid var(--line);border-radius:13px;
   position:sticky;top:8px;z-index:20;backdrop-filter:blur(12px);
 }
@@ -419,8 +419,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
     <button class="navtab" type="button" data-page="network">网络</button>
     <button class="navtab" type="button" data-page="devices">设备</button>
     <button class="navtab" type="button" data-page="wol">网络唤醒</button>
-    <button class="navtab" type="button" data-page="history">记录/告警 <span class="navbadge" id="alertBadge" hidden>0</span></button>
-    <button class="navtab" type="button" data-page="ops">更新/运维</button>
+    <button class="navtab" type="button" data-page="maintenance">运维更新 <span class="navbadge" id="alertBadge" hidden>0</span></button>
   </nav>
 
   <main>
@@ -867,7 +866,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
     </section>
   </main>
 
-  <footer>router-monitor v<span id="ver">1.6.3</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
+  <footer>router-monitor v<span id="ver">1.6.4</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1151,7 +1150,7 @@ function fmtCompact(v){
 /* ---------- 概览 ---------- */
 function renderOverview(d){
   const sys=d.system||{},cpu=d.cpu||{},mem=d.memory||{},net=d.network||{},q=d.quality||{};
-  $("ver").textContent=d.version||"1.6.3";
+  $("ver").textContent=d.version||"1.6.4";
   $("hostname").textContent=sys.hostname||"路由器";
   $("model").textContent=[sys.model,"内核 "+sys.kernel,sys.arch].filter(Boolean).join(" · ")||"—";
   $("kernel").textContent=sys.kernel||"—";
@@ -1480,7 +1479,7 @@ function renderHistory(){
   $("histMeta").textContent=pts.length
     ? (pts.length+" 个数据点 · 每点 "+bucket+" · 最新 "+fmtTime(pts[pts.length-1].ts))
     : "暂无历史数据。服务运行几分钟后会按分钟生成记录。";
-  if(CURRENT_PAGE!=="history") return;
+  if(CURRENT_PAGE!=="maintenance") return;
   const perf=pts.map(p=>({ts:p.ts,cpu:p.cpu,mem:p.mem}));
   const net=pts.map(p=>({ts:p.ts,rx:p.rx,tx:p.tx}));
   const temp=pts.map(p=>({ts:p.ts,temp:p.temp}));
@@ -2013,9 +2012,11 @@ async function loadOps(){
 
 /* ---------- 页面切换与数据循环 ---------- */
 function switchPage(name,updateHash=true){
-  if(!["overview","network","devices","history","wol","ops"].includes(name)) name="overview";
+  if(name==="history"||name==="ops") name="maintenance";
+  if(!["overview","network","devices","wol","maintenance"].includes(name)) name="overview";
   CURRENT_PAGE=name;
-  $$(".page").forEach(p=>{ p.hidden=p.id!=="page-"+name; });
+  const shownPages=name==="maintenance"?["page-history","page-ops"]:["page-"+name];
+  $$(".page").forEach(p=>{ p.hidden=!shownPages.includes(p.id); });
   $$(".navtab").forEach(b=>b.classList.toggle("on",b.dataset.page===name));
   if(updateHash){
     try{ history.replaceState(null,"",location.pathname+location.search+"#"+name); }catch(e){}
@@ -2024,9 +2025,8 @@ function switchPage(name,updateHash=true){
   if(name==="overview"&&LAST) renderOverview(LAST);
   if(name==="network"&&LAST) renderNetworkPage(LAST);
   if(name==="devices"&&LAST) renderDevices(LAST);
-  if(name==="history"){ renderAlerts(LAST?LAST.alerts||[]:[]); renderHistory(); loadHistory(); }
+  if(name==="maintenance"){ renderAlerts(LAST?LAST.alerts||[]:[]); renderHistory(); loadHistory(); loadOps(); }
   if(name==="wol") loadWol();
-  if(name==="ops") loadOps();
 }
 
 async function tickStats(force){
@@ -2179,7 +2179,7 @@ window.addEventListener("resize",()=>{
       drawNetSpark($("sparkNet"),h.net||[]);
     }
   }
-  if(CURRENT_PAGE==="history") renderHistory();
+  if(CURRENT_PAGE==="maintenance") renderHistory();
 });
 document.addEventListener("visibilitychange",()=>{
   if(!document.hidden){ tickStats(true); scheduleStats(REFRESH_MS); }
