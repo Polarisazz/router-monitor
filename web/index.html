@@ -101,7 +101,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;fl
 .tiny{font-size:11px}
 
 .quality-strip{
-  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:clamp(12px,.9vw,18px);
+  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin-bottom:clamp(12px,.9vw,18px);
   padding:12px;background:linear-gradient(90deg,rgba(34,211,238,.07),rgba(167,139,250,.055));
   border:1px solid var(--line);border-radius:var(--radius);
 }
@@ -111,7 +111,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;fl
 .qual .v{font-size:18px;font-weight:750;font-variant-numeric:tabular-nums;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qual .v small{font-size:10.5px;font-weight:500;color:var(--dim);margin-left:2px}
 .qual .s{font-size:10.5px;color:var(--dim2);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media(max-width:900px){.quality-strip{grid-template-columns:repeat(3,minmax(0,1fr))}.qual:nth-child(3){border-right:0}}
+@media(max-width:900px){.quality-strip{grid-template-columns:repeat(3,minmax(0,1fr))}.qual:nth-child(3n){border-right:0}}
 @media(max-width:520px){.quality-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.qual{border-right:0}}
 
 /* CPU */
@@ -429,6 +429,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
         <div class="qual"><div class="k">抖动</div><div class="v" id="qJit">—</div><div class="s">连续 TCP 握手差值</div></div>
         <div class="qual"><div class="k">丢包</div><div class="v" id="qLoss">—</div><div class="s" id="qLossSub">3 次探测</div></div>
         <div class="qual"><div class="k">DNS</div><div class="v" id="qDns">—</div><div class="s" id="qDnsSub">解析耗时</div></div>
+        <div class="qual"><div class="k">在线终端</div><div class="v" id="qOnline">—</div><div class="s" id="qOnlineSub">192.168.31.0/24</div></div>
         <div class="qual"><div class="k">连接追踪</div><div class="v" id="qConn">—</div><div class="s" id="qConnSub">conntrack</div></div>
         <div class="qual"><div class="k">告警</div><div class="v" id="qAlerts">0</div><div class="s" id="qAlertSub">无活动告警</div></div>
       </div>
@@ -866,7 +867,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
     </section>
   </main>
 
-  <footer>router-monitor v<span id="ver">1.6.5</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
+  <footer>router-monitor v<span id="ver">1.6.6</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1150,7 +1151,7 @@ function fmtCompact(v){
 /* ---------- 概览 ---------- */
 function renderOverview(d){
   const sys=d.system||{},cpu=d.cpu||{},mem=d.memory||{},net=d.network||{},q=d.quality||{};
-  $("ver").textContent=d.version||"1.6.5";
+  $("ver").textContent=d.version||"1.6.6";
   $("hostname").textContent=sys.hostname||"路由器";
   $("model").textContent=[sys.model,"内核 "+sys.kernel,sys.arch].filter(Boolean).join(" · ")||"—";
   $("kernel").textContent=sys.kernel||"—";
@@ -1276,11 +1277,11 @@ function renderOverview(d){
   }
   if(h.cpu&&h.cpu.length) $("cpuMax").textContent="峰值 "+fixed(Math.max.apply(null,h.cpu),0)+"%";
 
-  renderQualityStrip(q,net,d.alerts||[]);
+  renderQualityStrip(q,net,d.alerts||[],d.devices||{});
   $("dot").className="dot"; $("livetxt").textContent="实时";
 }
 
-function renderQualityStrip(q,net,alerts){
+function renderQualityStrip(q,net,alerts,devices){
   const lat=q.latency_ms,loss=q.loss_percent;
   $("qLat").innerHTML=lat!==null&&lat!==undefined?(fixed(lat,1)+'<small>ms</small>'):"—";
   $("qLat").style.color=lat===null||lat===undefined?"var(--dim)":(num(lat)>150?"var(--red)":(num(lat)>80?"var(--amber)":"var(--green)"));
@@ -1291,6 +1292,13 @@ function renderQualityStrip(q,net,alerts){
   $("qLossSub").textContent="3 次探测"+(q.target?" · "+q.target:"");
   $("qDns").innerHTML=q.dns_ms!==null&&q.dns_ms!==undefined?(fixed(q.dns_ms,1)+'<small>ms</small>'):"—";
   $("qDnsSub").textContent=q.error?("异常："+q.error):"递归解析耗时";
+  const devList=Array.isArray(devices.devices)?devices.devices:[];
+  const lan31=/^192\.168\.31\.(?:[0-9]{1,3})$/;
+  const online=devList.filter(x=>x.scope==="lan"&&x.ip!=="192.168.31.1"&&lan31.test(x.ip||"")
+    &&Array.isArray(x.sources)&&x.sources.includes("arp")).length;
+  $("qOnline").innerHTML=devices.available===false?"—":(fmtCount(online)+'<small>台</small>');
+  $("qOnline").style.color=devices.available===false?"var(--dim)":(online?"var(--green)":"var(--dim)");
+  $("qOnlineSub").textContent="192.168.31.0/24";
   const cnt=num(net.conntrack_count),max=num(net.conntrack_max),pct=max>0?Math.min(100,100*cnt/max):0;
   $("qConn").textContent=max>0?(fmtCount(cnt)+" / "+fmtCount(max)):fmtCount(cnt);
   $("qConnSub").textContent=max>0?(fixed(pct,0)+"% conntrack"):"conntrack";
