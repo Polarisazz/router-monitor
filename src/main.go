@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const version = "1.6.16"
+const version = "1.6.17"
 const historySeconds = 180
 
 type TempPoint [2]interface{}
@@ -179,6 +179,7 @@ type config struct {
 	ProbeTarget           string  `json:"probe_target,omitempty"`
 	ProbeDNSName          string  `json:"probe_dns_name,omitempty"`
 	ProbeIntervalSeconds  float64 `json:"probe_interval_seconds,omitempty"`
+	Timezone              string  `json:"timezone,omitempty"`
 	AlertTempC            float64 `json:"alert_temp_c,omitempty"`
 	AlertDiskPercent      float64 `json:"alert_disk_percent,omitempty"`
 	AlertConntrackPercent float64 `json:"alert_conntrack_percent,omitempty"`
@@ -252,6 +253,7 @@ type sampler struct {
 	historyLastSave   time.Time
 	trafficMu         sync.Mutex
 	trafficFile       string
+	trafficZone       *time.Location
 	trafficSince      string
 	trafficDays       map[string]trafficCounter
 	trafficLast       trafficLast
@@ -271,6 +273,7 @@ func defaultConfig() config {
 		Bind: "0.0.0.0", Port: 8091, Interval: 1,
 		ProbeTarget: "223.5.5.5:443", ProbeDNSName: "www.baidu.com",
 		ProbeIntervalSeconds: 20,
+		Timezone:             "Asia/Shanghai",
 		AlertTempC:           85, AlertDiskPercent: 90, AlertConntrackPercent: 90,
 	}
 }

@@ -6,6 +6,7 @@
   "probe_target": "223.5.5.5:443",
   "probe_dns_name": "www.baidu.com",
   "probe_interval_seconds": 20,
+  "timezone": "Asia/Shanghai",
   "alert_temp_c": 85,
   "alert_disk_percent": 90,
   "alert_conntrack_percent": 90,

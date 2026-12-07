@@ -6,10 +6,21 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 )
 
 const trafficDateLayout = "2006-01-02"
+
+var trafficZoneOffsets = map[string]int{
+	"Asia/Shanghai":  8 * 3600,
+	"Asia/Singapore": 8 * 3600,
+	"Asia/Hong_Kong": 8 * 3600,
+	"Asia/Macau":     8 * 3600,
+	"Asia/Taipei":    8 * 3600,
+	"Asia/Tokyo":     9 * 3600,
+	"Asia/Seoul":     9 * 3600,
+}
 
 type trafficCounter struct {
 	RX uint64 `json:"rx"`
@@ -71,8 +82,64 @@ func trafficFileName(dataDir string) string {
 	return filepath.Join(dataDir, "traffic.json")
 }
 
-func trafficDayKey(t time.Time) string {
-	return t.Local().Format(trafficDateLayout)
+func trafficLocation(name string) *time.Location {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "Asia/Shanghai"
+	}
+	switch strings.ToLower(name) {
+	case "local":
+		return time.Local
+	case "utc", "etc/utc", "utc+0", "gmt":
+		return time.UTC
+	}
+	if loc, err := time.LoadLocation(name); err == nil {
+		return loc
+	}
+	if offset, ok := trafficZoneOffset(name); ok {
+		return time.FixedZone(name, offset)
+	}
+	return time.Local
+}
+
+func trafficZoneOffset(name string) (int, bool) {
+	if offset, ok := trafficZoneOffsets[name]; ok {
+		return offset, true
+	}
+	upper := strings.ToUpper(name)
+	for _, prefix := range []string{"UTC", "GMT"} {
+		if !strings.HasPrefix(upper, prefix) {
+			continue
+		}
+		rest := strings.TrimSpace(upper[len(prefix):])
+		sign := 1
+		switch {
+		case strings.HasPrefix(rest, "+"):
+			rest = rest[1:]
+		case strings.HasPrefix(rest, "-"):
+			sign = -1
+			rest = rest[1:]
+		case rest == "":
+			return 0, true
+		default:
+			continue
+		}
+		var hours, minutes int
+		if strings.Contains(rest, ":") {
+			_, _ = fmt.Sscanf(rest, "%d:%d", &hours, &minutes)
+		} else {
+			_, _ = fmt.Sscanf(rest, "%d", &hours)
+		}
+		return sign * (hours*3600 + minutes*60), true
+	}
+	return 0, false
+}
+
+func trafficDayKey(t time.Time, loc *time.Location) string {
+	if loc == nil {
+		loc = time.Local
+	}
+	return t.In(loc).Format(trafficDateLayout)
 }
 
 func (s *sampler) setTrafficFile(path string) {
@@ -81,6 +148,7 @@ func (s *sampler) setTrafficFile(path string) {
 	}
 	s.trafficMu.Lock()
 	s.trafficFile = path
+	s.trafficZone = trafficLocation(s.cfg.Timezone)
 	if s.trafficDays == nil {
 		s.trafficDays = map[string]trafficCounter{}
 	}
@@ -91,9 +159,13 @@ func (s *sampler) setTrafficFile(path string) {
 func (s *sampler) loadTraffic() {
 	s.trafficMu.Lock()
 	path := s.trafficFile
+	loc := s.trafficZone
 	s.trafficMu.Unlock()
 	if path == "" {
 		return
+	}
+	if loc == nil {
+		loc = trafficLocation(s.cfg.Timezone)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -106,10 +178,23 @@ func (s *sampler) loadTraffic() {
 	}
 	days := make(map[string]trafficCounter, len(stored.Days))
 	for key, value := range stored.Days {
-		if _, err := time.ParseInLocation(trafficDateLayout, key, time.Local); err != nil {
+		if _, err := time.ParseInLocation(trafficDateLayout, key, loc); err != nil {
 			continue
 		}
 		days[key] = value
+	}
+	if stored.Last.TS > 0 {
+		at := time.Unix(stored.Last.TS, 0)
+		legacyKey := at.UTC().Format(trafficDateLayout)
+		targetKey := trafficDayKey(at, loc)
+		if legacyKey != targetKey {
+			if value, ok := days[legacyKey]; ok {
+				if _, exists := days[targetKey]; !exists {
+					days[targetKey] = value
+					delete(days, legacyKey)
+				}
+			}
+		}
 	}
 	s.trafficMu.Lock()
 	s.trafficDays = days
@@ -134,7 +219,7 @@ func (s *sampler) recordTraffic(now time.Time, iface string, rx, tx uint64) {
 		s.trafficDays = map[string]trafficCounter{}
 	}
 	if s.trafficSince == "" {
-		s.trafficSince = trafficDayKey(now)
+		s.trafficSince = trafficDayKey(now, s.trafficLoc())
 	}
 	last := s.trafficLast
 	if last.Interface != iface || last.TS == 0 {
@@ -144,7 +229,7 @@ func (s *sampler) recordTraffic(now time.Time, iface string, rx, tx uint64) {
 		rxDelta := counterDelta(rx, last.RX)
 		txDelta := counterDelta(tx, last.TX)
 		if rxDelta > 0 || txDelta > 0 {
-			key := trafficDayKey(now)
+			key := trafficDayKey(now, s.trafficLoc())
 			day := s.trafficDays[key]
 			day.RX += rxDelta
 			day.TX += txDelta
@@ -161,6 +246,13 @@ func (s *sampler) recordTraffic(now time.Time, iface string, rx, tx uint64) {
 	if needSave {
 		s.saveTraffic()
 	}
+}
+
+func (s *sampler) trafficLoc() *time.Location {
+	if s.trafficZone != nil {
+		return s.trafficZone
+	}
+	return trafficLocation(s.cfg.Timezone)
 }
 
 func (s *sampler) saveTraffic() {
@@ -194,6 +286,7 @@ func (s *sampler) saveTraffic() {
 }
 
 func (s *sampler) trafficSummary(now time.Time) trafficSummary {
+	loc := s.trafficLoc()
 	s.trafficMu.Lock()
 	since := s.trafficSince
 	days := make(map[string]trafficCounter, len(s.trafficDays))
@@ -202,16 +295,16 @@ func (s *sampler) trafficSummary(now time.Time) trafficSummary {
 	}
 	s.trafficMu.Unlock()
 
-	local := now.Local()
-	today := trafficDayKey(local)
+	local := now.In(loc)
+	today := trafficDayKey(local, loc)
 	weekday := int(local.Weekday())
 	if weekday == 0 {
 		weekday = 7
 	}
-	weekStart := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.Local).AddDate(0, 0, -(weekday - 1))
-	monthStart := time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, time.Local)
-	yearStart := time.Date(local.Year(), 1, 1, 0, 0, 0, 0, time.Local)
-	weekKey, monthKey, yearKey := trafficDayKey(weekStart), trafficDayKey(monthStart), trafficDayKey(yearStart)
+	weekStart := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc).AddDate(0, 0, -(weekday - 1))
+	monthStart := time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, loc)
+	yearStart := time.Date(local.Year(), 1, 1, 0, 0, 0, 0, loc)
+	weekKey, monthKey, yearKey := trafficDayKey(weekStart, loc), trafficDayKey(monthStart, loc), trafficDayKey(yearStart, loc)
 
 	var out trafficSummary
 	out.Since = since
@@ -245,22 +338,23 @@ func (s *sampler) trafficSummary(now time.Time) trafficSummary {
 }
 
 func (s *sampler) trafficReportFor(from, to string, now time.Time) (trafficReport, error) {
+	loc := s.trafficLoc()
 	if from == "" {
 		s.trafficMu.Lock()
 		from = s.trafficSince
 		s.trafficMu.Unlock()
 		if from == "" {
-			from = trafficDayKey(now)
+			from = trafficDayKey(now, loc)
 		}
 	}
 	if to == "" {
-		to = trafficDayKey(now)
+		to = trafficDayKey(now, loc)
 	}
-	fromTime, err := time.ParseInLocation(trafficDateLayout, from, time.Local)
+	fromTime, err := time.ParseInLocation(trafficDateLayout, from, loc)
 	if err != nil {
 		return trafficReport{}, fmt.Errorf("开始日期格式应为 YYYY-MM-DD")
 	}
-	toTime, err := time.ParseInLocation(trafficDateLayout, to, time.Local)
+	toTime, err := time.ParseInLocation(trafficDateLayout, to, loc)
 	if err != nil {
 		return trafficReport{}, fmt.Errorf("结束日期格式应为 YYYY-MM-DD")
 	}
