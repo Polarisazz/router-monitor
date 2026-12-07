@@ -653,7 +653,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
           </div>
           <div class="net-more" id="devicesError"></div>
           <div class="table-note">
-            “在线”表示设备当前出现在 ARP 表或 Wi-Fi 客户端列表中；只有 DHCP 租约、没有 ARP/Wi-Fi 证据的设备归入“离线设备”。同一 MAC 的多个 IP 会合并显示。Wi-Fi 设备按 2.4GHz / 5GHz 分组，其余在线设备按有线、访客或 IoT 网络归类。流量为当前 conntrack 表中两个方向的累计字节，未开启每设备流量统计时仍可能低于真实值。
+            “在线”表示设备当前出现在 ARP 表或 Wi-Fi 客户端列表中；只有 DHCP 租约、没有 ARP/Wi-Fi 证据的设备归入“离线设备”。同一 MAC 的多个 IP 会合并显示。Wi-Fi 设备合并展示，5GHz 优先、2.4GHz 固定排后；其余在线设备按有线、访客或 IoT 网络归类。流量为当前 conntrack 表中两个方向的累计字节，未开启每设备流量统计时仍可能低于真实值。
           </div>
         </section>
       </div>
@@ -1565,7 +1565,8 @@ function renderLanGroups(devices){
     if(DEV_FILTER==="online") items=items.filter(x=>x.__online);
     if(DEV_FILTER==="offline") items=items.filter(x=>!x.__online);
     if(!items.length) return;
-    items.sort((a,b)=>num(b.total)-num(a.total)||num(b.connections)-num(a.connections));
+    const bandRank=x=>x.__access==="wifi5"?0:(x.__access==="wifi24"?2:1);
+    items.sort((a,b)=>(def.key==="wifi"?bandRank(a)-bandRank(b):0)||num(b.total)-num(a.total)||num(b.connections)-num(a.connections));
     const online=items.filter(x=>x.__online).length;
     const badge=def.key==="offline"?(items.length+" 台离线"):(online+" 台在线");
     let note=def.note;
