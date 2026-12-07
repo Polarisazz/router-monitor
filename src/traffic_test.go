@@ -105,6 +105,9 @@ func TestTrafficLedgerTimezoneMigration(t *testing.T) {
 	if summary.Today.Total != 150 || summary.All.Total != 150 {
 		t.Fatalf("legacy UTC bucket was not moved to local day: %+v", summary)
 	}
+	if summary.Since != "2026-12-08" {
+		t.Fatalf("legacy since date was not moved to local day: %+v", summary)
+	}
 	report, err := s.trafficReportFor("2026-12-08", "2026-12-08", now)
 	if err != nil {
 		t.Fatal(err)

@@ -1,4 +1,4 @@
-# router-monitor v1.6.17（免 Python 静态版）
+# router-monitor v1.6.18（免 Python 静态版）
 
 路由器状态监控面板，直接读取 Linux `/proc`、`/sys`、`iw`、DHCP/ARP 和 conntrack。提供五页签：**概览、网络、设备、网络唤醒、运维更新**。
 
@@ -59,6 +59,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 - v1.6.15 在概览“流量”卡片的上行 / 下行速率下方增加 WAN 累计下行与累计上行；无 WAN 接口时回退显示总累计流量。
 - v1.6.16 新增**持久化流量账本**：网络页提供今日 / 本周 / 本月 / 今年流量统计、自选起止日期查询和按天明细；累计数据写入 `/data/router-monitor/traffic.json`，服务和路由器重启后仍会保留。概览的累计上下行也改为读取该账本，不再随路由器重启归零。
 - v1.6.17 修正流量按天统计的时区：默认按 UTC+8 划分自然日，避免路由器系统时钟为 UTC 时“今日”与浏览器日期错开；可在 `config.json` 用 `timezone` 指定 IANA 时区（如 `Asia/Shanghai`）或 `UTC+8` 这类固定偏移。升级时会自动把旧的 UTC 日桶迁移到本地日期。
+- v1.6.18 修正 1.6.16 升级数据的“累计起始日”：旧账本只有单日记录时，会随日桶迁移同步把起始日改成本地日期，不再显示前一天。
 
 ## 文件说明
 
@@ -159,7 +160,7 @@ http://192.168.31.1:8091/
 
 路由器只读取 `VERSION`、`SHA256SUMS`、二进制、网页和脚本，不需要在路由器里保存 GitHub 密码或 Token，也不需要 Python。更新只需要 `curl`（或可用的 `wget`）和一个 SHA-256 工具。
 
-### 升级到 v1.6.17
+### 升级到 v1.6.18
 
 如果当前的 `/data` 空间充足，打开“运维更新”页，依次点击“检查更新”和“立即更新”即可。
 
@@ -167,20 +168,20 @@ http://192.168.31.1:8091/
 
 ```sh
 curl -fsSL -o /tmp/router-monitor-update.sh \
-  https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@1.6.17/update.sh
+  https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@1.6.18/update.sh
 ROUTER_MONITOR_DIR=/data/router-monitor \
 ROUTER_MONITOR_START=/data/router-monitor-start.sh \
   sh /tmp/router-monitor-update.sh \
-  --base https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@1.6.17
+  --base https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@1.6.18
 ```
 
-这条命令会把本机升级到 v1.6.17，同时安装新的启动器、更新器和网页。升级后打开“运维更新”页即可使用网页按钮：
+这条命令会把本机升级到 v1.6.18，同时安装新的启动器、更新器和网页。升级后打开“运维更新”页即可使用网页按钮：
 
 1. 点击“检查更新”确认远端版本。
 2. 点击“立即更新”下载、校验并自动重启服务。
 3. 更新成功后页面会自动刷新；失败时会自动回滚并显示原因。
 
-如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.6.17` 改成 `@latest`。
+如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.6.18` 改成 `@latest`。
 
 ### 检查更新
 

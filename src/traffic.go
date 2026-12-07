@@ -183,6 +183,7 @@ func (s *sampler) loadTraffic() {
 		}
 		days[key] = value
 	}
+	since := stored.Since
 	if stored.Last.TS > 0 {
 		at := time.Unix(stored.Last.TS, 0)
 		legacyKey := at.UTC().Format(trafficDateLayout)
@@ -194,11 +195,15 @@ func (s *sampler) loadTraffic() {
 					delete(days, legacyKey)
 				}
 			}
+			_, onlyTarget := days[targetKey]
+			if since == legacyKey && (len(days) == 0 || (len(days) == 1 && onlyTarget)) {
+				since = targetKey
+			}
 		}
 	}
 	s.trafficMu.Lock()
 	s.trafficDays = days
-	s.trafficSince = stored.Since
+	s.trafficSince = since
 	s.trafficLast = stored.Last
 	s.trafficMu.Unlock()
 }
