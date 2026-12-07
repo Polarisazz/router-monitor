@@ -1,4 +1,4 @@
-# router-monitor v1.6.13（免 Python 静态版）
+# router-monitor v1.6.14（免 Python 静态版）
 
 路由器状态监控面板，直接读取 Linux `/proc`、`/sys`、`iw`、DHCP/ARP 和 conntrack。提供五页签：**概览、网络、设备、网络唤醒、运维更新**。
 
@@ -55,6 +55,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 - v1.6.11 合并设备页的 Wi-Fi 5GHz 与 Wi-Fi 2.4GHz 分组，统一显示为一个 Wi-Fi 分组；每台设备仍保留 5G / 2.4G 接入徽标，并在分组标题旁显示两种频段的数量。
 - v1.6.12 修正设备页“疑似扫描”误报：扫描判定改为只统计 TCP，并按同一远端目标聚合同一设备的不同目标端口；抖音直播等 UDP P2P 流量以及大量不同目的地共用 443 端口的正常连接不再触发告警。
 - v1.6.13 调整设备页 Wi-Fi 排序：合并组内 5GHz 设备优先，未知频段居中，2.4GHz 设备固定排在最后，同时保留组内按流量和连接数排序。
+- v1.6.14 精简网络页 Wi-Fi 区块，仅保留接口摘要和采集来源，移除客户端明细表；客户端的频段 / 信道与协商速率并入设备页的 Wi-Fi 设备行。
 
 ## 文件说明
 
@@ -155,7 +156,7 @@ http://192.168.31.1:8091/
 
 路由器只读取 `VERSION`、`SHA256SUMS`、二进制、网页和脚本，不需要在路由器里保存 GitHub 密码或 Token，也不需要 Python。更新只需要 `curl`（或可用的 `wget`）和一个 SHA-256 工具。
 
-### 升级到 v1.6.13
+### 升级到 v1.6.14
 
 如果当前的 `/data` 空间充足，打开“运维更新”页，依次点击“检查更新”和“立即更新”即可。
 
@@ -163,20 +164,20 @@ http://192.168.31.1:8091/
 
 ```sh
 curl -fsSL -o /tmp/router-monitor-update.sh \
-  https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@1.6.13/update.sh
+  https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@1.6.14/update.sh
 ROUTER_MONITOR_DIR=/data/router-monitor \
 ROUTER_MONITOR_START=/data/router-monitor-start.sh \
   sh /tmp/router-monitor-update.sh \
-  --base https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@1.6.13
+  --base https://gcore.jsdelivr.net/gh/Polarisazz/router-monitor@1.6.14
 ```
 
-这条命令会把本机升级到 v1.6.13，同时安装新的启动器、更新器和网页。升级后打开“运维更新”页即可使用网页按钮：
+这条命令会把本机升级到 v1.6.14，同时安装新的启动器、更新器和网页。升级后打开“运维更新”页即可使用网页按钮：
 
 1. 点击“检查更新”确认远端版本。
 2. 点击“立即更新”下载、校验并自动重启服务。
 3. 更新成功后页面会自动刷新；失败时会自动回滚并显示原因。
 
-如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.6.13` 改成 `@latest`。
+如果固定标签刚发布、jsDelivr 暂时返回 404，等待几分钟后重试，或临时把 `@1.6.14` 改成 `@latest`。
 
 ### 检查更新
 
