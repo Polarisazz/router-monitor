@@ -172,6 +172,9 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;fl
 .net-total .n .k{font-size:10.5px;color:var(--dim2)}
 .net-total .n .v{font-size:16px;font-weight:750;font-variant-numeric:tabular-nums;margin-top:3px}
 .net-total .n .v small{font-size:10.5px;color:var(--dim);font-weight:500;margin-left:2px}
+.net-total.cumulative{margin-top:-2px}
+.net-total.cumulative .n{padding:7px 11px}
+.net-total.cumulative .n .v{font-size:14px}
 .ifaces{display:flex;flex-direction:column;gap:12px}
 .iface{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:clamp(12px,1.4vw,22px);align-items:center;font-size:12px;min-width:0}
 .iface .nm{display:flex;align-items:center;gap:5px;font-weight:650;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap}
@@ -531,6 +534,10 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
           <div class="net-total">
             <div class="n"><div class="k" id="rxLabel">↓ 下行速率</div><div class="v" id="rxRate" style="color:var(--blue)">-</div></div>
             <div class="n"><div class="k" id="txLabel">↑ 上行速率</div><div class="v" id="txRate" style="color:var(--pink)">-</div></div>
+          </div>
+          <div class="net-total cumulative">
+            <div class="n" title="接口计数器自本次启动以来累计"><div class="k" id="rxTotalLabel">↓ 累计下行</div><div class="v" id="rxTotal" style="color:var(--blue)">-</div></div>
+            <div class="n" title="接口计数器自本次启动以来累计"><div class="k" id="txTotalLabel">↑ 累计上行</div><div class="v" id="txTotal" style="color:var(--pink)">-</div></div>
           </div>
           <div class="ifaces" id="ifaces"></div>
           <div class="net-foot" id="netFoot"></div>
@@ -1227,6 +1234,13 @@ function renderOverview(d){
   $("txLabel").textContent=wanScope?"↑ WAN 上行速率":"↑ 总上行速率";
   $("rxRate").textContent=fmtBytes(rxPrimary,true);
   $("txRate").textContent=fmtBytes(txPrimary,true);
+  const wanIface=wanScope?(net.interfaces||[]).find(it=>it.name===net.wan):null;
+  const rxTotal=wanScope&&wanIface?num(wanIface.rx_bytes):num(net.total_rx);
+  const txTotal=wanScope&&wanIface?num(wanIface.tx_bytes):num(net.total_tx);
+  $("rxTotalLabel").textContent=wanScope?"↓ WAN 累计下行":"↓ 总累计下行";
+  $("txTotalLabel").textContent=wanScope?"↑ WAN 累计上行":"↑ 总累计上行";
+  $("rxTotal").textContent=fmtBytes(rxTotal);
+  $("txTotal").textContent=fmtBytes(txTotal);
   const wanState=String(net.wan_state||"unknown").toLowerCase();
   const wanCls=wanState==="up"?"up":(wanState==="down"?"down":"unknown");
   const wanTxt=!net.wan?"未识别":(wanState==="up"?"已连接":(wanState==="down"?"未连接":"状态未知"));
