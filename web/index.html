@@ -269,6 +269,7 @@ td.wrap{white-space:normal;min-width:150px;max-width:340px;overflow-wrap:anywher
 .device-filter{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:2px 0 4px}
 .device-group.wifi5 .device-dot{background:var(--violet);box-shadow:0 0 0 3px rgba(167,139,250,.1)}
 .device-group.wifi24 .device-dot{background:var(--cyan);box-shadow:0 0 0 3px rgba(34,211,238,.1)}
+.device-group.wifi .device-dot{background:linear-gradient(135deg,var(--violet),var(--cyan));box-shadow:0 0 0 3px rgba(167,139,250,.1)}
 .device-group.wired .device-dot{background:var(--green);box-shadow:0 0 0 3px rgba(52,211,153,.1)}
 .device-group.guest .device-dot,.device-group.iot .device-dot{background:var(--amber);box-shadow:0 0 0 3px rgba(251,191,36,.1)}
 .device-group.offline .device-dot{background:var(--dim2);box-shadow:0 0 0 3px rgba(148,163,184,.08)}
@@ -1502,9 +1503,7 @@ function signalCell(dbm){
   return '<span class="signal '+cls+'">'+bars+'</span><span class="sigtext">'+v+' dBm</span>';
 }
 const DEV_GROUP_DEFS=[
-  {key:"wifi5",title:"Wi-Fi 5GHz",note:"5GHz 无线接入"},
-  {key:"wifi24",title:"Wi-Fi 2.4GHz",note:"2.4GHz 无线接入"},
-  {key:"wifi",title:"Wi-Fi（频段未知）",note:"无线接入"},
+  {key:"wifi",title:"Wi-Fi（5GHz / 2.4GHz）",note:"无线接入"},
   {key:"wired",title:"有线 / 其它局域网",note:"非 Wi-Fi 接入，ARP / DHCP 可确认"},
   {key:"guest",title:"访客网络",note:"192.168.33.0/24"},
   {key:"iot",title:"米家 / IoT",note:"192.168.32.0/24"},
@@ -1534,7 +1533,8 @@ function prepareLanDevices(list,wifiClients,wifiInterfaces){
     else if((x.ip||"").startsWith("192.168.32.")) access="iot";
     else access="wired";
     const zone=(x.ip||"").startsWith("192.168.33.")?"访客":((x.ip||"").startsWith("192.168.32.")?"IoT":"");
-    return {...x,__wifi:w,__online:online,__access:access,__zone:zone};
+    const group=(access==="wifi5"||access==="wifi24"||access==="wifi")?"wifi":access;
+    return {...x,__wifi:w,__online:online,__access:access,__group:group,__zone:zone};
   });
 }
 function accessBadge(x){
@@ -1561,16 +1561,23 @@ function renderLanGroups(devices){
   const host=$("lanGroups");
   let html="";
   DEV_GROUP_DEFS.forEach(def=>{
-    let items=devices.filter(x=>x.__access===def.key);
+    let items=devices.filter(x=>x.__group===def.key);
     if(DEV_FILTER==="online") items=items.filter(x=>x.__online);
     if(DEV_FILTER==="offline") items=items.filter(x=>!x.__online);
     if(!items.length) return;
     items.sort((a,b)=>num(b.total)-num(a.total)||num(b.connections)-num(a.connections));
     const online=items.filter(x=>x.__online).length;
     const badge=def.key==="offline"?(items.length+" 台离线"):(online+" 台在线");
+    let note=def.note;
+    if(def.key==="wifi"){
+      const c5=items.filter(x=>x.__access==="wifi5").length;
+      const c24=items.filter(x=>x.__access==="wifi24").length;
+      const unknown=items.filter(x=>x.__access==="wifi").length;
+      note="5GHz "+c5+" · 2.4GHz "+c24+(unknown?" · 未知 "+unknown:"");
+    }
     html+='<div class="device-group '+def.key+'">'
       +'<div class="device-group-head"><div class="device-group-title"><span class="device-dot"></span>'
-      +'<b>'+esc(def.title)+'</b><span class="tiny dim2">'+esc(def.note)+'</span></div>'
+      +'<b>'+esc(def.title)+'</b><span class="tiny dim2">'+esc(note)+'</span></div>'
       +'<span class="badge '+(def.key==="offline"?"":"ok")+'">'+esc(badge)+'</span></div>'
       +'<div class="table-wrap"><table><thead><tr><th>IP</th><th>主机名</th><th>MAC</th><th>接入方式</th><th>信号</th>'
       +'<th class="num">连接数</th><th class="num">下载</th><th class="num">上传</th>'

@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const version = "1.6.10"
+const version = "1.6.11"
 const historySeconds = 180
 
 type TempPoint [2]interface{}
