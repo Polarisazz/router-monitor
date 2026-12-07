@@ -794,7 +794,6 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
             <div class="item"><div class="k">开机自启</div><div class="v" id="wolAutostartBadge">检测中</div></div>
           </div>
           <div class="statusline" id="wolBemfaError"></div>
-          <div class="statusline" id="wolAutostartText"></div>
           <div class="wol-iface-list" id="wolInterfaces"></div>
         </section>
       </div>
@@ -885,7 +884,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
     </section>
   </main>
 
-  <footer>router-monitor v<span id="ver">1.6.7</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
+  <footer>router-monitor v<span id="ver">1.6.8</span> · Go 零依赖 · 单文件前端 · 不再需要 Python</footer>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1169,7 +1168,7 @@ function fmtCompact(v){
 /* ---------- 概览 ---------- */
 function renderOverview(d){
   const sys=d.system||{},cpu=d.cpu||{},mem=d.memory||{},net=d.network||{},q=d.quality||{};
-  $("ver").textContent=d.version||"1.6.7";
+  $("ver").textContent=d.version||"1.6.8";
   $("hostname").textContent=sys.hostname||"路由器";
   $("model").textContent=[sys.model,"内核 "+sys.kernel,sys.arch].filter(Boolean).join(" · ")||"—";
   $("kernel").textContent=sys.kernel||"—";
@@ -1757,7 +1756,6 @@ function renderWol(data){
     $("wolAutostartBadge").textContent="未注册";
     $("wolAutostartBadge").className="v warn";
   }
-  $("wolAutostartText").textContent=(autostart.note||"")+(autostart.start_script?(" 启动脚本："+autostart.start_script):"");
   renderWolDevices(devices);
   fillWolCandidates(Array.isArray(data.candidates)?data.candidates:[]);
   fillWolInterfaces(Array.isArray(data.interfaces)?data.interfaces:[]);
