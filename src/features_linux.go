@@ -112,6 +112,8 @@ func readWiFi(ifaces []Interface, devices DeviceSummary) WiFiInfo {
 	for _, item := range candidates {
 		display[item.Name] = true
 	}
+	ifaceBands := map[string]string{}
+	ifaceChannels := map[string]int{}
 	for _, item := range allCandidates {
 		infoText := ""
 		if iwOK {
@@ -164,6 +166,8 @@ func readWiFi(ifaces []Interface, devices DeviceSummary) WiFiInfo {
 		if band == "" {
 			band = bandFromFrequency(channelToFrequency(channel))
 		}
+		ifaceBands[item.Name] = band
+		ifaceChannels[item.Name] = channel
 		noise := 0
 		if iwOK {
 			noise = readIWLNoise(item.Name, freq)
@@ -279,6 +283,7 @@ func readWiFi(ifaces []Interface, devices DeviceSummary) WiFiInfo {
 			}
 		}
 	}
+	enrichWiFiClients(out.Clients, ifaceBands, ifaceChannels)
 	counts := map[string]int{}
 	for _, client := range out.Clients {
 		counts[client.Interface]++

@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const version = "1.6.9"
+const version = "1.6.10"
 const historySeconds = 180
 
 type TempPoint [2]interface{}
@@ -210,45 +210,48 @@ type netCounters struct {
 }
 
 type sampler struct {
-	mu               sync.Mutex
-	demo             bool
-	cfg              config
-	interval         time.Duration
-	historySize      int
-	started          time.Time
-	latest           Snapshot
-	histCPU          []float64
-	histMem          []float64
-	histNet          []NetPoint
-	prevCPU          map[string]cpuTimes
-	prevProc         map[int]uint64
-	prevNet          map[string]netCounters
-	prevTime         time.Time
-	procCache        Processes
-	procAt           time.Time
-	procCPUAccum     uint64
-	demoTick         float64
-	rnd              *rand.Rand
-	uid              map[int]string
-	uidAt            time.Time
-	ipv4             map[string]string
-	ipv4At           time.Time
-	quality          *qualityProbe
-	wifiMu           sync.Mutex
-	wifi             WiFiInfo
-	wifiAt           time.Time
-	wifiLoading      bool
-	deviceMu         sync.Mutex
-	devices          DeviceSummary
-	devicesAt        time.Time
-	deviceLoading    bool
-	alertActive      map[string]bool
-	alerts           []Alert
-	notify           *notifier
-	historyPoints    []HistoryPoint
-	historyFile      string
-	historyLastPoint time.Time
-	historyLastSave  time.Time
+	mu                sync.Mutex
+	demo              bool
+	cfg               config
+	interval          time.Duration
+	historySize       int
+	started           time.Time
+	latest            Snapshot
+	histCPU           []float64
+	histMem           []float64
+	histNet           []NetPoint
+	prevCPU           map[string]cpuTimes
+	prevProc          map[int]uint64
+	prevNet           map[string]netCounters
+	prevTime          time.Time
+	procCache         Processes
+	procAt            time.Time
+	procCPUAccum      uint64
+	demoTick          float64
+	rnd               *rand.Rand
+	uid               map[int]string
+	uidAt             time.Time
+	ipv4              map[string]string
+	ipv4At            time.Time
+	quality           *qualityProbe
+	wifiMu            sync.Mutex
+	wifi              WiFiInfo
+	wifiAt            time.Time
+	wifiLoading       bool
+	deviceMu          sync.Mutex
+	devices           DeviceSummary
+	devicesAt         time.Time
+	deviceLoading     bool
+	alertActive       map[string]bool
+	alerts            []Alert
+	notify            *notifier
+	historyPoints     []HistoryPoint
+	historyFile       string
+	historyLastPoint  time.Time
+	historyLastSave   time.Time
+	sessionMu         sync.Mutex
+	deviceSessions    map[string]*deviceSession
+	deviceSessionFile string
 }
 
 func logLine(format string, args ...interface{}) {
@@ -291,6 +294,7 @@ func newSampler(demo bool, interval time.Duration) *sampler {
 		prevProc: map[int]uint64{}, prevNet: map[string]netCounters{},
 		rnd: rand.New(rand.NewSource(20261202)), demoTick: 0,
 		uid: map[int]string{}, alertActive: map[string]bool{},
+		deviceSessions: map[string]*deviceSession{},
 	}
 }
 
@@ -723,6 +727,7 @@ func main() {
 		}
 	}
 	s.setHistoryFile(historyFileName(cfg.DataDir))
+	s.setDeviceSessionFile(deviceSessionFileName(cfg.DataDir))
 	s.quality = newQualityProbe(cfg)
 	s.notify = newNotifier(cfg)
 	wol := newWOLManager(cfg.DataDir)

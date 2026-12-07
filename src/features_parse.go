@@ -740,6 +740,20 @@ func bandFromFrequency(freq int) string {
 	}
 }
 
+func enrichWiFiClients(clients []WiFiClient, bands map[string]string, channels map[string]int) {
+	for i := range clients {
+		if clients[i].Channel == 0 {
+			clients[i].Channel = channels[clients[i].Interface]
+		}
+		if clients[i].Band == "" {
+			clients[i].Band = bands[clients[i].Interface]
+		}
+		if clients[i].Band == "" && clients[i].Channel > 0 {
+			clients[i].Band = bandFromFrequency(channelToFrequency(clients[i].Channel))
+		}
+	}
+}
+
 func frequencyToChannel(freq int) int {
 	switch {
 	case freq == 2484:

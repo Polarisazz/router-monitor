@@ -1473,6 +1473,13 @@ function mergeLanDevices(list){
     cur.upload=num(cur.upload)+num(x.upload);
     cur.total=cur.download+cur.upload;
     cur.last_seen=Math.max(num(cur.last_seen),num(x.last_seen));
+    cur.online=(cur.online===true||x.online===true)?true:((cur.online===false||x.online===false)?false:undefined);
+    const minTime=(a,b)=>{ a=num(a); b=num(b); return a>0&&b>0?Math.min(a,b):(a>0?a:b); };
+    cur.first_seen=minTime(cur.first_seen,x.first_seen);
+    cur.online_since=minTime(cur.online_since,x.online_since);
+    cur.offline_since=Math.max(num(cur.offline_since),num(x.offline_since));
+    cur.last_online=Math.max(num(cur.last_online),num(x.last_online));
+    cur.last_offline=Math.max(num(cur.last_offline),num(x.last_offline));
     (Array.isArray(x.sources)?x.sources:[]).forEach(s=>{ if(!cur.sources.includes(s)) cur.sources.push(s); });
     if(!cur.hostname&&x.hostname) cur.hostname=x.hostname;
     if(ipInLan31(x.ip)&&!ipInLan31(cur.ip)) cur.ip=x.ip;
@@ -1503,15 +1510,25 @@ const DEV_GROUP_DEFS=[
   {key:"iot",title:"米家 / IoT",note:"192.168.32.0/24"},
   {key:"offline",title:"离线设备",note:"只有 DHCP 租约，当前无 ARP / Wi-Fi 记录"}
 ];
-function prepareLanDevices(list,wifiClients){
+function prepareLanDevices(list,wifiClients,wifiInterfaces){
   const wifiByMac=new Map();
   (wifiClients||[]).forEach(c=>{ const m=String(c.mac||"").toLowerCase(); if(m) wifiByMac.set(m,c); });
+  const ifaceMeta=new Map();
+  (wifiInterfaces||[]).forEach(i=>{ if(i&&i.name) ifaceMeta.set(i.name,{band:i.band||"",channel:num(i.channel)}); });
   return mergeLanDevices(list).map(x=>{
-    const w=wifiByMac.get(String(x.mac||"").toLowerCase())||null;
+    let w=wifiByMac.get(String(x.mac||"").toLowerCase())||null;
+    let band=w?String(w.band||""):"", channel=w?num(w.channel):0;
+    if(w&&(!band||!channel)&&w.interface){
+      const meta=ifaceMeta.get(w.interface);
+      if(meta){ if(!band) band=meta.band; if(!channel) channel=meta.channel; }
+    }
+    if(!band&&channel) band=channel<=14?"2.4G":"5G";
+    if(w&&(!w.band||!num(w.channel))) w={...w,band:band||w.band,channel:channel||num(w.channel)};
     const sources=Array.isArray(x.sources)?x.sources:[];
-    const online=!!w||sources.includes("arp");
+    const explicitOnline=typeof x.online==="boolean"?x.online:null;
+    const online=explicitOnline===null?(!!w||sources.includes("arp")):explicitOnline;
     let access;
-    if(w) access=wifiBandClass(w.band);
+    if(w) access=wifiBandClass(band);
     else if(!online) access="offline";
     else if((x.ip||"").startsWith("192.168.33.")) access="guest";
     else if((x.ip||"").startsWith("192.168.32.")) access="iot";
@@ -1529,12 +1546,15 @@ function accessBadge(x){
 function lanRow(x){
   const status=!x.__online?'<span class="badge">离线</span>'
     :(x.scan_suspect?'<span class="badge critical">疑似扫描</span>':'<span class="badge ok">在线</span>');
+  const onlineTime=fmtTime(x.online_since);
+  const offlineTime=x.__online?"—":fmtTime(x.offline_since||x.last_offline);
   return '<tr class="'+(x.__online?"":"offline-row")+'">'
     +'<td class="pname">'+esc(x.ip||"—")+'</td><td>'+esc(x.hostname||"—")+'</td>'
     +'<td class="pid">'+esc(x.mac||"—")+'</td><td>'+accessBadge(x)+'</td>'
     +'<td>'+signalCell(x.__wifi?x.__wifi.signal_dbm:null)+'</td>'
     +'<td class="num">'+num(x.connections)+'</td>'
     +'<td class="num">'+fmtBytes(x.download)+'</td><td class="num">'+fmtBytes(x.upload)+'</td>'
+    +'<td>'+onlineTime+'</td><td>'+offlineTime+'</td>'
     +'<td>'+fmtShortTime(x.last_seen)+'</td><td>'+status+'</td></tr>';
 }
 function renderLanGroups(devices){
@@ -1553,7 +1573,10 @@ function renderLanGroups(devices){
       +'<b>'+esc(def.title)+'</b><span class="tiny dim2">'+esc(def.note)+'</span></div>'
       +'<span class="badge '+(def.key==="offline"?"":"ok")+'">'+esc(badge)+'</span></div>'
       +'<div class="table-wrap"><table><thead><tr><th>IP</th><th>主机名</th><th>MAC</th><th>接入方式</th><th>信号</th>'
-      +'<th class="num">连接数</th><th class="num">下载</th><th class="num">上传</th><th>最近活跃</th><th>状态</th></tr></thead>'
+      +'<th class="num">连接数</th><th class="num">下载</th><th class="num">上传</th>'
+      +'<th title="按采集周期记录的上线确认时间">上线时间</th>'
+      +'<th title="最后一次在线确认时间，精度约 10 秒">下线时间</th>'
+      +'<th>最近活跃</th><th>状态</th></tr></thead>'
       +'<tbody>'+items.map(lanRow).join("")+'</tbody></table></div></div>';
   });
   host.innerHTML=html||'<div class="empty" style="padding:18px 0">当前筛选下没有局域网设备</div>';
@@ -1563,7 +1586,7 @@ function renderDevices(d){
   const list=Array.isArray(dev.devices)?dev.devices:[];
   const lan=list.filter(x=>deviceScope(x)==="lan");
   const routed=list.filter(x=>deviceScope(x)==="routed");
-  const prepared=prepareLanDevices(lan,(d.wifi&&d.wifi.clients)||[]);
+  const prepared=prepareLanDevices(lan,(d.wifi&&d.wifi.clients)||[],(d.wifi&&d.wifi.interfaces)||[]);
   const online=prepared.filter(x=>x.__online);
   const offline=prepared.filter(x=>!x.__online);
   const wifiCount=online.filter(x=>x.__access==="wifi5"||x.__access==="wifi24"||x.__access==="wifi").length;
