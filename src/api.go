@@ -33,7 +33,7 @@ func makeMuxWithOptions(s *sampler, webDir, token string, paths appPaths, manage
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/api/history", "/api/history.csv", "/api/logs", "/api/diagnostics",
+		case "/api/history", "/api/history.csv", "/api/traffic", "/api/logs", "/api/diagnostics",
 			"/api/config/export", "/api/config/import", "/api/updates",
 			"/api/update/check", "/api/update/apply", "/api/update/rollback",
 			"/api/wol", "/api/wol/devices", "/api/wol/wake", "/api/wol/settings":
@@ -73,6 +73,15 @@ func handleOps(w http.ResponseWriter, r *http.Request, s *sampler, paths appPath
 			if r.Method != http.MethodHead {
 				_, _ = io.WriteString(w, historyCSV(s.historyFor(rangeName)))
 			}
+		})
+	case "/api/traffic":
+		requireGET(w, r, func() {
+			report, err := s.trafficReportFor(r.URL.Query().Get("from"), r.URL.Query().Get("to"), time.Now())
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, report)
 		})
 	case "/api/logs":
 		requireGET(w, r, func() {

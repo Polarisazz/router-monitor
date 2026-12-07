@@ -461,6 +461,7 @@ func (s *sampler) collectNetwork(dt float64) Network {
 			net.WANState, net.WANSpeedMbps = item.State, item.SpeedMbps
 			net.PrimaryRXRate, net.PrimaryTXRate = item.RXRate, item.TXRate
 			net.PrimaryScope = "wan"
+			s.recordTraffic(time.Now(), item.Name, item.RXBytes, item.TXBytes)
 			break
 		}
 	}

@@ -175,6 +175,10 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;fl
 .net-total.cumulative{margin-top:-2px}
 .net-total.cumulative .n{padding:7px 11px}
 .net-total.cumulative .n .v{font-size:14px}
+.traffic-range{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin:12px 0 10px}
+.traffic-field{display:flex;flex-direction:column;gap:4px;font-size:10.5px;color:var(--dim2)}
+.traffic-field .input{padding:6px 9px;font-size:12px}
+.traffic-range .cmeta{margin-left:auto;text-align:right;line-height:1.6}
 .ifaces{display:flex;flex-direction:column;gap:12px}
 .iface{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:clamp(12px,1.4vw,22px);align-items:center;font-size:12px;min-width:0}
 .iface .nm{display:flex;align-items:center;gap:5px;font-weight:650;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap}
@@ -593,6 +597,35 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
 
         <section class="card span-12">
           <div class="chead">
+            <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="1.8"><path d="M4 19V5M4 19h16"/><path d="M7 15l4-4 3 2 5-6"/></svg></span>流量统计</div>
+            <div class="cmeta" id="trafficSince">-</div>
+          </div>
+          <div class="stat-grid">
+            <div class="stat"><div class="k">今日</div><div class="v" id="trafficTodayTotal">—</div><div class="tiny dim2" id="trafficTodaySub">↓ — · ↑ —</div></div>
+            <div class="stat"><div class="k">本周</div><div class="v" id="trafficWeekTotal">—</div><div class="tiny dim2" id="trafficWeekSub">↓ — · ↑ —</div></div>
+            <div class="stat"><div class="k">本月</div><div class="v" id="trafficMonthTotal">—</div><div class="tiny dim2" id="trafficMonthSub">↓ — · ↑ —</div></div>
+            <div class="stat"><div class="k">今年</div><div class="v" id="trafficYearTotal">—</div><div class="tiny dim2" id="trafficYearSub">↓ — · ↑ —</div></div>
+          </div>
+          <div class="traffic-range">
+            <label class="traffic-field"><span>开始日期</span><input class="input" type="date" id="trafficFrom"></label>
+            <label class="traffic-field"><span>结束日期</span><input class="input" type="date" id="trafficTo"></label>
+            <button class="btn primary" type="button" id="trafficQuery">查询</button>
+            <button class="btn" type="button" id="trafficReset">全部时间</button>
+            <span class="cmeta" id="trafficRangeMeta">—</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>日期</th><th class="num">下行</th><th class="num">上行</th><th class="num">合计</th></tr></thead>
+              <tbody id="trafficDays"></tbody>
+            </table>
+          </div>
+          <div class="table-note">
+            按天累计 WAN 流量并持久化到路由器 <b>/data</b>，服务和路由器重启后仍会保留。累计从启用本功能当天开始，之前的历史流量无法补算；监控未运行期间可能缺少记录。
+          </div>
+        </section>
+
+        <section class="card span-12">
+          <div class="chead">
             <div class="ctitle"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="1.8"><path d="M2.5 9a15 15 0 0 1 19 0M5.5 12.5a10.5 10.5 0 0 1 13 0M8.5 16a6 6 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1.2"/></svg></span>Wi-Fi 客户端</div>
             <div class="cmeta" id="wifiState">-</div>
           </div>
@@ -908,6 +941,7 @@ let CURRENT_PAGE = "overview";
 let PROC_MODE = "top_cpu";
 let HIST_RANGE = "1h";
 let HIST_POINTS = [];
+let TRAFFIC_BUSY = false;
 let STATS_BUSY = false;
 let POLL_TIMER = null;
 let PENDING_CONFIG = null;
@@ -959,6 +993,10 @@ function fmtTime(ts){
   const d=new Date(Number(ts)*1000);
   if(!Number.isFinite(d.getTime())) return "—";
   return d.toLocaleString("zh-CN",{hour12:false});
+}
+function localDateKey(d){
+  const p=n=>String(n).padStart(2,"0");
+  return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());
 }
 function fmtShortTime(ts){
   if(!ts) return "—";
@@ -1235,10 +1273,14 @@ function renderOverview(d){
   $("rxRate").textContent=fmtBytes(rxPrimary,true);
   $("txRate").textContent=fmtBytes(txPrimary,true);
   const wanIface=wanScope?(net.interfaces||[]).find(it=>it.name===net.wan):null;
-  const rxTotal=wanScope&&wanIface?num(wanIface.rx_bytes):num(net.total_rx);
-  const txTotal=wanScope&&wanIface?num(wanIface.tx_bytes):num(net.total_tx);
+  const traffic=d.traffic&&d.traffic.since?d.traffic:null;
+  const rxTotal=traffic?num(traffic.all&&traffic.all.rx):(wanScope&&wanIface?num(wanIface.rx_bytes):num(net.total_rx));
+  const txTotal=traffic?num(traffic.all&&traffic.all.tx):(wanScope&&wanIface?num(wanIface.tx_bytes):num(net.total_tx));
   $("rxTotalLabel").textContent=wanScope?"↓ WAN 累计下行":"↓ 总累计下行";
   $("txTotalLabel").textContent=wanScope?"↑ WAN 累计上行":"↑ 总累计上行";
+  const totalTitle=traffic?("自 "+traffic.since+" 起累计，跨服务与路由器重启保留"):"接口计数器自本次启动以来累计";
+  $("rxTotal").parentElement.title=totalTitle;
+  $("txTotal").parentElement.title=totalTitle;
   $("rxTotal").textContent=fmtBytes(rxTotal);
   $("txTotal").textContent=fmtBytes(txTotal);
   const wanState=String(net.wan_state||"unknown").toLowerCase();
@@ -1402,6 +1444,61 @@ function renderNetworkPage(d){
     nb.appendChild(tr);
   });
   if(!(net.interfaces||[]).length) nb.innerHTML='<tr><td colspan="9" class="empty">暂无接口数据</td></tr>';
+  renderTrafficSummary(d.traffic||{});
+}
+
+function renderTrafficSummary(t){
+  t=t||{};
+  const set=(period,totalId,subId)=>{
+    const x=t[period]||{};
+    $(totalId).textContent=fmtBytes(num(x.total));
+    $(subId).textContent="↓ "+fmtBytes(num(x.rx))+" · ↑ "+fmtBytes(num(x.tx));
+  };
+  set("today","trafficTodayTotal","trafficTodaySub");
+  set("week","trafficWeekTotal","trafficWeekSub");
+  set("month","trafficMonthTotal","trafficMonthSub");
+  set("year","trafficYearTotal","trafficYearSub");
+  const all=t.all||{};
+  $("trafficSince").textContent=t.since
+    ? ("自 "+t.since+" 起 · 全部 "+fmtBytes(num(all.total))+"（↓ "+fmtBytes(num(all.rx))+" / ↑ "+fmtBytes(num(all.tx))+"）")
+    : "尚未开始记录";
+}
+
+async function loadTraffic(){
+  if(TRAFFIC_BUSY) return;
+  TRAFFIC_BUSY=true;
+  const fromEl=$("trafficFrom"),toEl=$("trafficTo");
+  const t=(LAST&&LAST.traffic)||{};
+  const today=localDateKey(new Date());
+  if(!fromEl.value) fromEl.value=t.since||today;
+  if(!toEl.value) toEl.value=today;
+  $("trafficRangeMeta").textContent="正在读取…";
+  try{
+    const data=await apiJSON("api/traffic?from="+encodeURIComponent(fromEl.value)+"&to="+encodeURIComponent(toEl.value));
+    if(data.summary) renderTrafficSummary(data.summary);
+    const days=Array.isArray(data.days)?data.days:[];
+    const tb=$("trafficDays"); tb.innerHTML="";
+    if(!days.length){
+      tb.innerHTML='<tr><td colspan="4" class="empty">'+esc("所选范围暂无流量记录"+(data.since?"（自 "+data.since+" 起累计）":""))+'</td></tr>';
+    }else{
+      days.slice().reverse().forEach(x=>{
+        const tr=document.createElement("tr");
+        tr.innerHTML='<td class="pname">'+esc(x.date||"—")+'</td>'
+          +'<td class="num">'+fmtBytes(num(x.rx))+'</td>'
+          +'<td class="num">'+fmtBytes(num(x.tx))+'</td>'
+          +'<td class="num">'+fmtBytes(num(x.total))+'</td>';
+        tb.appendChild(tr);
+      });
+    }
+    $("trafficRangeMeta").textContent=(data.from||fromEl.value)+" ~ "+(data.to||toEl.value)
+      +" · 合计 "+fmtBytes(num(data.total))+"（↓ "+fmtBytes(num(data.rx))+" / ↑ "+fmtBytes(num(data.tx))+"）";
+  }catch(e){
+    if(e.message==="需要访问口令") return;
+    $("trafficRangeMeta").textContent="流量读取失败："+e.message;
+    $("trafficDays").innerHTML='<tr><td colspan="4" class="empty">读取失败</td></tr>';
+  }finally{
+    TRAFFIC_BUSY=false;
+  }
 }
 
 /* ---------- 设备页 ---------- */
@@ -2149,7 +2246,10 @@ function switchPage(name,updateHash=true){
   }
   try{ sessionStorage.setItem(PAGE_KEY,name); }catch(e){}
   if(name==="overview"&&LAST) renderOverview(LAST);
-  if(name==="network"&&LAST) renderNetworkPage(LAST);
+  if(name==="network"){
+    if(LAST) renderNetworkPage(LAST);
+    loadTraffic();
+  }
   if(name==="devices"&&LAST) renderDevices(LAST);
   if(name==="maintenance"){ renderAlerts(LAST?LAST.alerts||[]:[]); renderHistory(); loadHistory(); loadOps(); }
   if(name==="wol") loadWol();
@@ -2187,6 +2287,7 @@ $("authForm").addEventListener("submit",ev=>{
   TOKEN=value; storeToken(TOKEN); $("authErr").textContent="";
   tickStats(true); loadHistory(); loadOps();
   if(CURRENT_PAGE==="wol") loadWol();
+  if(CURRENT_PAGE==="network") loadTraffic();
 });
 $("authToken").addEventListener("input",()=>{ $("authErr").textContent=""; });
 
@@ -2209,6 +2310,16 @@ $$("#histRange button").forEach(btn=>btn.addEventListener("click",()=>{
 }));
 $("refreshHistoryBtn").addEventListener("click",loadHistory);
 $("downloadCsvBtn").addEventListener("click",()=>downloadFile("api/history.csv?range="+encodeURIComponent(HIST_RANGE),"router-monitor-history-"+HIST_RANGE+".csv"));
+$("trafficQuery").addEventListener("click",()=>{
+  if(!$("trafficFrom").value||!$("trafficTo").value){ toast("请选择开始和结束日期","error"); return; }
+  loadTraffic();
+});
+$("trafficReset").addEventListener("click",()=>{
+  const t=(LAST&&LAST.traffic)||{};
+  $("trafficFrom").value=t.since||localDateKey(new Date());
+  $("trafficTo").value=localDateKey(new Date());
+  loadTraffic();
+});
 
 $("refreshLogsBtn").addEventListener("click",loadLogs);
 $("logTail").addEventListener("change",loadLogs);

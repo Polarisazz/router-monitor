@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const version = "1.6.15"
+const version = "1.6.16"
 const historySeconds = 180
 
 type TempPoint [2]interface{}
@@ -150,20 +150,21 @@ type History struct {
 }
 
 type Snapshot struct {
-	TS        int64         `json:"ts"`
-	Version   string        `json:"version"`
-	Demo      bool          `json:"demo,omitempty"`
-	CPU       CPU           `json:"cpu"`
-	Memory    Memory        `json:"memory"`
-	Disk      []Disk        `json:"disk"`
-	Network   Network       `json:"network"`
-	Processes Processes     `json:"processes"`
-	System    System        `json:"system"`
-	History   History       `json:"history"`
-	Quality   WANQuality    `json:"quality"`
-	WiFi      WiFiInfo      `json:"wifi"`
-	Devices   DeviceSummary `json:"devices"`
-	Alerts    []Alert       `json:"alerts"`
+	TS        int64          `json:"ts"`
+	Version   string         `json:"version"`
+	Demo      bool           `json:"demo,omitempty"`
+	CPU       CPU            `json:"cpu"`
+	Memory    Memory         `json:"memory"`
+	Disk      []Disk         `json:"disk"`
+	Network   Network        `json:"network"`
+	Processes Processes      `json:"processes"`
+	System    System         `json:"system"`
+	History   History        `json:"history"`
+	Quality   WANQuality     `json:"quality"`
+	WiFi      WiFiInfo       `json:"wifi"`
+	Devices   DeviceSummary  `json:"devices"`
+	Alerts    []Alert        `json:"alerts"`
+	Traffic   trafficSummary `json:"traffic"`
 }
 
 type config struct {
@@ -249,6 +250,13 @@ type sampler struct {
 	historyFile       string
 	historyLastPoint  time.Time
 	historyLastSave   time.Time
+	trafficMu         sync.Mutex
+	trafficFile       string
+	trafficSince      string
+	trafficDays       map[string]trafficCounter
+	trafficLast       trafficLast
+	trafficLastSave   time.Time
+	trafficDirty      bool
 	sessionMu         sync.Mutex
 	deviceSessions    map[string]*deviceSession
 	deviceSessionFile string
@@ -308,6 +316,7 @@ func (s *sampler) sampleOnce() {
 	}
 	alerts := s.evaluateAlerts(now, snap)
 	snap.Alerts = alerts
+	snap.Traffic = s.trafficSummary(now)
 	s.mu.Lock()
 	s.latest = snap
 	s.histCPU = append(s.histCPU, snap.CPU.Usage)
@@ -727,6 +736,7 @@ func main() {
 		}
 	}
 	s.setHistoryFile(historyFileName(cfg.DataDir))
+	s.setTrafficFile(trafficFileName(cfg.DataDir))
 	s.setDeviceSessionFile(deviceSessionFileName(cfg.DataDir))
 	s.quality = newQualityProbe(cfg)
 	s.notify = newNotifier(cfg)

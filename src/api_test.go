@@ -85,7 +85,7 @@ func opsRequest(handler http.Handler, method, target string, body []byte) *httpt
 func TestOpsAPIsRequireToken(t *testing.T) {
 	handler, _, _ := opsTestHandler(t)
 	for _, target := range []string{
-		"/api/history", "/api/history.csv", "/api/logs", "/api/diagnostics",
+		"/api/history", "/api/history.csv", "/api/traffic", "/api/logs", "/api/diagnostics",
 		"/api/config/export", "/api/updates", "/api/update/check",
 		"/api/update/apply", "/api/update/rollback",
 		"/api/wol", "/api/wol/devices", "/api/wol/wake", "/api/wol/settings",
