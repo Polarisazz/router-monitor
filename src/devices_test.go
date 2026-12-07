@@ -1,7 +1,9 @@
 package main
 
 import (
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -74,5 +76,71 @@ func TestBuildDeviceSummaryReportsNoInputs(t *testing.T) {
 	summary := buildDeviceSummary(nil, nil, "", 1760000000)
 	if summary.Available || summary.Error == "" || len(summary.Devices) != 0 {
 		t.Fatalf("unexpected empty summary: %+v", summary)
+	}
+}
+
+func TestBuildDeviceSummaryIgnoresUDPPeerPortsForScan(t *testing.T) {
+	var conntrack strings.Builder
+	for i := 0; i < 120; i++ {
+		fmt.Fprintf(&conntrack,
+			"ipv4 2 udp 17 30 src=192.168.50.4 dst=203.0.113.20 sport=8526 dport=%d\n",
+			10000+i)
+	}
+
+	summary := buildDeviceSummary(
+		map[string]string{"192.168.50.4": "aa:bb:cc:dd:ee:04"},
+		map[string]dhcpLease{"192.168.50.4": {MAC: "aa:bb:cc:dd:ee:04", Hostname: "phone"}},
+		conntrack.String(), 1760000000)
+	phone := summary.Devices[0]
+
+	if phone.Ports != 120 {
+		t.Fatalf("ports=%d, want 120", phone.Ports)
+	}
+	if phone.ScanSuspect || summary.ScanHint != "" {
+		t.Fatalf("UDP peer ports should not be reported as a scan: %+v", summary)
+	}
+}
+
+func TestBuildDeviceSummaryDetectsTCPPortScan(t *testing.T) {
+	var conntrack strings.Builder
+	for i := 0; i < 90; i++ {
+		fmt.Fprintf(&conntrack,
+			"ipv4 2 tcp 6 100 SYN_SENT src=192.168.50.4 dst=203.0.113.50 sport=%d dport=%d\n",
+			40000+i, 1+i)
+	}
+
+	summary := buildDeviceSummary(
+		map[string]string{"192.168.50.4": "aa:bb:cc:dd:ee:04"},
+		map[string]dhcpLease{"192.168.50.4": {MAC: "aa:bb:cc:dd:ee:04", Hostname: "phone"}},
+		conntrack.String(), 1760000000)
+	phone := summary.Devices[0]
+
+	if !phone.ScanSuspect {
+		t.Fatalf("TCP port scan was not detected: %+v", summary)
+	}
+	if !strings.Contains(summary.ScanHint, "203.0.113.50") || !strings.Contains(summary.ScanHint, "TCP") {
+		t.Fatalf("unexpected scan hint: %q", summary.ScanHint)
+	}
+}
+
+func TestBuildDeviceSummaryIgnoresManyDestinationsOnOnePort(t *testing.T) {
+	var conntrack strings.Builder
+	for i := 0; i < 220; i++ {
+		fmt.Fprintf(&conntrack,
+			"ipv4 2 tcp 6 100 ESTABLISHED src=192.168.50.4 dst=198.51.100.%d sport=%d dport=443\n",
+			i%254+1, 30000+i)
+	}
+
+	summary := buildDeviceSummary(
+		map[string]string{"192.168.50.4": "aa:bb:cc:dd:ee:04"},
+		map[string]dhcpLease{"192.168.50.4": {MAC: "aa:bb:cc:dd:ee:04", Hostname: "phone"}},
+		conntrack.String(), 1760000000)
+	phone := summary.Devices[0]
+
+	if phone.Connections < scanConnectionThreshold {
+		t.Fatalf("test requires at least %d connections, got %d", scanConnectionThreshold, phone.Connections)
+	}
+	if phone.ScanSuspect || summary.ScanHint != "" {
+		t.Fatalf("many destinations on one port should not be reported as a scan: %+v", summary)
 	}
 }

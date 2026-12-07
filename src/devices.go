@@ -8,15 +8,26 @@ import (
 	"strings"
 )
 
+const (
+	scanPortThreshold       = 80
+	scanConnectionThreshold = 200
+)
+
 type dhcpLease struct {
 	MAC      string
 	Hostname string
+}
+
+type scanPeerStats struct {
+	Ports       map[string]bool
+	Connections int
 }
 
 func buildDeviceSummary(arp map[string]string, leases map[string]dhcpLease, conntrack string, now int64) DeviceSummary {
 	out := DeviceSummary{Devices: []Device{}, Top: []Device{}, Available: true, UpdatedAt: now}
 	items := map[string]*Device{}
 	ports := map[string]map[string]bool{}
+	scanPeers := map[string]map[string]*scanPeerStats{}
 	add := func(ip string) *Device {
 		if !isPrivateIPv4(ip) {
 			return nil
@@ -67,14 +78,18 @@ func buildDeviceSummary(arp map[string]string, leases map[string]dhcpLease, conn
 			if len(tuples) == 0 {
 				continue
 			}
+			isTCP := parseConntrackProtocol(line) == "tcp"
 			touched := map[string]bool{}
-			for _, tuple := range tuples {
+			for index, tuple := range tuples {
 				srcPrivate := isPrivateIPv4(tuple.src)
 				dstPrivate := isPrivateIPv4(tuple.dst)
 				switch {
 				case srcPrivate && !dstPrivate:
 					touched[tuple.src] = true
 					addDevicePort(ports, tuple.src, tuple.dport)
+					if index == 0 && isTCP {
+						addScanPeer(scanPeers, tuple.src, tuple.dst, tuple.dport)
+					}
 					if d := add(tuple.src); d != nil {
 						d.Upload += tuple.bytes
 					}
@@ -88,6 +103,9 @@ func buildDeviceSummary(arp map[string]string, leases map[string]dhcpLease, conn
 					touched[tuple.src] = true
 					touched[tuple.dst] = true
 					addDevicePort(ports, tuple.src, tuple.dport)
+					if index == 0 && isTCP {
+						addScanPeer(scanPeers, tuple.src, tuple.dst, tuple.dport)
+					}
 				}
 			}
 			for ip := range touched {
@@ -105,12 +123,14 @@ func buildDeviceSummary(arp map[string]string, leases map[string]dhcpLease, conn
 		}
 		d.Ports = len(ports[ip])
 		d.Total = d.Download + d.Upload
-		d.ScanSuspect = d.Connections >= 200 || d.Ports >= 80
+		scanPeer, scanPorts, scanConnections := suspiciousScanPeer(scanPeers[ip])
+		d.ScanSuspect = scanPeer != ""
 		if d.Scope == "" {
 			d.Scope = "routed"
 		}
 		if d.ScanSuspect && out.ScanHint == "" {
-			out.ScanHint = fmt.Sprintf("%s（%s）连接数 %d、目标端口 %d，疑似扫描", d.IP, fallback(d.Hostname, d.MAC), d.Connections, d.Ports)
+			out.ScanHint = fmt.Sprintf("%s（%s）对 %s 的 TCP 目标端口 %d 个、连接 %d 条，疑似端口扫描",
+				d.IP, fallback(d.Hostname, d.MAC), scanPeer, scanPorts, scanConnections)
 		}
 		out.Devices = append(out.Devices, *d)
 	}
@@ -170,6 +190,48 @@ func parseConntrackTuples(line string) []conntrackTuple {
 	}
 	flush()
 	return tuples
+}
+
+func parseConntrackProtocol(line string) string {
+	fields := strings.Fields(line)
+	if len(fields) < 3 {
+		return ""
+	}
+	return fields[2]
+}
+
+func addScanPeer(peers map[string]map[string]*scanPeerStats, device, peer, port string) {
+	if device == "" || peer == "" || port == "" {
+		return
+	}
+	if peers[device] == nil {
+		peers[device] = map[string]*scanPeerStats{}
+	}
+	stats := peers[device][peer]
+	if stats == nil {
+		stats = &scanPeerStats{Ports: map[string]bool{}}
+		peers[device][peer] = stats
+	}
+	stats.Connections++
+	stats.Ports[port] = true
+}
+
+func suspiciousScanPeer(peers map[string]*scanPeerStats) (string, int, int) {
+	bestPeer := ""
+	bestPorts := 0
+	bestConnections := 0
+	for peer, stats := range peers {
+		ports := len(stats.Ports)
+		if ports < scanPortThreshold && stats.Connections < scanConnectionThreshold {
+			continue
+		}
+		if bestPeer == "" || ports > bestPorts || (ports == bestPorts && stats.Connections > bestConnections) {
+			bestPeer = peer
+			bestPorts = ports
+			bestConnections = stats.Connections
+		}
+	}
+	return bestPeer, bestPorts, bestConnections
 }
 
 func addDevicePort(ports map[string]map[string]bool, ip, port string) {
