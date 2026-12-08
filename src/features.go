@@ -52,24 +52,25 @@ type WiFiInfo struct {
 }
 
 type Device struct {
-	IP           string   `json:"ip"`
-	MAC          string   `json:"mac,omitempty"`
-	Hostname     string   `json:"hostname,omitempty"`
-	Scope        string   `json:"scope"`
-	Sources      []string `json:"sources,omitempty"`
-	Connections  int      `json:"connections"`
-	Ports        int      `json:"ports"`
-	Download     uint64   `json:"download"`
-	Upload       uint64   `json:"upload"`
-	Total        uint64   `json:"total"`
-	LastSeen     int64    `json:"last_seen,omitempty"`
-	Online       bool     `json:"online,omitempty"`
-	FirstSeen    int64    `json:"first_seen,omitempty"`
-	OnlineSince  int64    `json:"online_since,omitempty"`
-	OfflineSince int64    `json:"offline_since,omitempty"`
-	LastOnline   int64    `json:"last_online,omitempty"`
-	LastOffline  int64    `json:"last_offline,omitempty"`
-	ScanSuspect  bool     `json:"scan_suspect,omitempty"`
+	IP            string   `json:"ip"`
+	MAC           string   `json:"mac,omitempty"`
+	Hostname      string   `json:"hostname,omitempty"`
+	Scope         string   `json:"scope"`
+	Sources       []string `json:"sources,omitempty"`
+	Connections   int      `json:"connections"`
+	Ports         int      `json:"ports"`
+	Download      uint64   `json:"download"`
+	Upload        uint64   `json:"upload"`
+	Total         uint64   `json:"total"`
+	LastSeen      int64    `json:"last_seen,omitempty"`
+	Online        bool     `json:"online,omitempty"`
+	FirstSeen     int64    `json:"first_seen,omitempty"`
+	OnlineSince   int64    `json:"online_since,omitempty"`
+	OfflineSince  int64    `json:"offline_since,omitempty"`
+	LastOnline    int64    `json:"last_online,omitempty"`
+	LastOffline   int64    `json:"last_offline,omitempty"`
+	ScanSuspect   bool     `json:"scan_suspect,omitempty"`
+	LinkSpeedMbps int      `json:"link_speed_mbps,omitempty"`
 }
 
 type DeviceSummary struct {

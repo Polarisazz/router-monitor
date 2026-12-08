@@ -660,7 +660,9 @@ func readDevices() DeviceSummary {
 	if conntrack == "" {
 		conntrack = readText("/proc/net/ip_conntrack")
 	}
-	return buildDeviceSummary(arp, leases, conntrack, time.Now().Unix())
+	summary := buildDeviceSummary(arp, leases, conntrack, time.Now().Unix())
+	enrichDeviceLinkSpeeds(&summary)
+	return summary
 }
 
 func readDHCPLeases() map[string]dhcpLease {

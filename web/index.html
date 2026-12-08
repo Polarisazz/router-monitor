@@ -685,7 +685,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
           </div>
           <div class="net-more" id="devicesError"></div>
           <div class="table-note">
-            “在线”表示设备当前出现在 ARP 表或 Wi-Fi 客户端列表中；只有 DHCP 租约、没有 ARP/Wi-Fi 证据的设备归入“离线设备”。同一 MAC 的多个 IP 会合并显示。Wi-Fi 设备合并展示，5GHz 优先、2.4GHz 固定排后，并显示频段 / 信道与协商速率；其余在线设备按有线、访客或 IoT 网络归类。流量为当前 conntrack 表中两个方向的累计字节，未开启每设备流量统计时仍可能低于真实值。
+            “在线”表示设备当前出现在 ARP 表或 Wi-Fi 客户端列表中；只有 DHCP 租约、没有 ARP/Wi-Fi 证据的设备归入“离线设备”。同一 MAC 的多个 IP 会合并显示。Wi-Fi 设备合并展示，5GHz 优先、2.4GHz 固定排后，并显示频段 / 信道与协商速率；有线设备的速率读取自路由器对应网口，经过交换机时显示的是交换机上行端口速率。其余在线设备按有线、访客或 IoT 网络归类。流量为当前 conntrack 表中两个方向的累计字节，未开启每设备流量统计时仍可能低于真实值。
           </div>
         </section>
       </div>
@@ -1607,8 +1607,9 @@ function prepareLanDevices(list,wifiClients,wifiInterfaces){
     else access="wired";
     const zone=(x.ip||"").startsWith("192.168.33.")?"访客":((x.ip||"").startsWith("192.168.32.")?"IoT":"");
     const group=(access==="wifi5"||access==="wifi24"||access==="wifi")?"wifi":access;
+    const linkRate=!w?num(x.link_speed_mbps):0;
     return {...x,__wifi:w,__online:online,__access:access,__group:group,__zone:zone,
-      __band:band,__channel:channel,__rate:w?num(w.rate_mbps):0};
+      __band:band,__channel:channel,__rate:(w?num(w.rate_mbps):0)||linkRate,__ratePort:!w&&linkRate>0};
   });
 }
 function accessBadge(x){
@@ -1624,7 +1625,7 @@ function lanRow(x){
   const offlineTime=x.__online?"—":fmtTime(x.offline_since||x.last_offline);
   const band=x.__band||(x.__access==="wifi24"?"2.4G":(x.__access==="wifi5"?"5G":"Wi-Fi"));
   const bandChannel=x.__wifi?(esc(band)+(num(x.__channel)?" / "+num(x.__channel):"")):"—";
-  const rate=x.__wifi&&num(x.__rate)?(fixed(x.__rate,0)+" Mbps"):"—";
+  const rate=x.__rate?(x.__ratePort?(fmtLinkSpeed(x.__rate)+"（端口）"):(fixed(x.__rate,0)+" Mbps")):"—";
   return '<tr class="'+(x.__online?"":"offline-row")+'">'
     +'<td class="pname">'+esc(x.ip||"—")+'</td><td>'+esc(x.hostname||"—")+'</td>'
     +'<td class="pid">'+esc(x.mac||"—")+'</td><td>'+accessBadge(x)+'</td>'
