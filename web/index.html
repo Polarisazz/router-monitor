@@ -1610,7 +1610,7 @@ function prepareLanDevices(list,wifiClients,wifiInterfaces){
     const linkRate=!w?num(x.link_speed_mbps):0;
     return {...x,__wifi:w,__online:online,__access:access,__group:group,__zone:zone,
       __band:band,__channel:channel,__rate:(w?num(w.rate_mbps):0)||linkRate,
-      __linkPort:!w&&linkRate>0?String(x.link_port||""):""};
+      __linkPort:w?String(w.interface||""):(linkRate>0?String(x.link_port||""):"")};
   });
 }
 function accessBadge(x){
