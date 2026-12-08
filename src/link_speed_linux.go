@@ -33,6 +33,7 @@ func enrichDeviceLinkSpeeds(summary *DeviceSummary) {
 		}
 		if speed := speeds[port]; speed > 0 {
 			device.LinkSpeedMbps = speed
+			device.LinkPort = port
 		}
 	}
 }

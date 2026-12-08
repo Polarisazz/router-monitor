@@ -71,6 +71,7 @@ type Device struct {
 	LastOffline   int64    `json:"last_offline,omitempty"`
 	ScanSuspect   bool     `json:"scan_suspect,omitempty"`
 	LinkSpeedMbps int      `json:"link_speed_mbps,omitempty"`
+	LinkPort      string   `json:"link_port,omitempty"`
 }
 
 type DeviceSummary struct {
