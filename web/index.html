@@ -221,6 +221,7 @@ td{padding:8px 9px;border-bottom:1px solid rgba(31,44,61,.55);white-space:nowrap
 tr:last-child td{border-bottom:none}
 tbody tr:hover{background:rgba(34,211,238,.045)}
 td.num{text-align:right}
+th.ctr,td.ctr{text-align:center}
 td.wrap{white-space:normal;min-width:150px;max-width:340px;overflow-wrap:anywhere}
 .pid{color:var(--dim2)}
 .pname{font-weight:650}
@@ -1630,7 +1631,7 @@ function lanRow(x){
   return '<tr class="'+(x.__online?"":"offline-row")+'">'
     +'<td class="pname">'+esc(x.ip||"—")+'</td><td>'+esc(x.hostname||"—")+'</td>'
     +'<td class="pid">'+esc(x.mac||"—")+'</td><td>'+accessBadge(x)+'</td>'
-    +'<td>'+bandChannel+'</td><td class="num">'+rate+'</td>'
+    +'<td>'+bandChannel+'</td><td class="ctr">'+rate+'</td>'
     +'<td>'+signalCell(x.__wifi?x.__wifi.signal_dbm:null)+'</td>'
     +'<td class="num">'+num(x.connections)+'</td>'
     +'<td class="num">'+fmtBytes(x.download)+'</td><td class="num">'+fmtBytes(x.upload)+'</td>'
@@ -1660,7 +1661,7 @@ function renderLanGroups(devices){
       +'<div class="device-group-head"><div class="device-group-title"><span class="device-dot"></span>'
       +'<b>'+esc(def.title)+'</b><span class="tiny dim2">'+esc(note)+'</span></div>'
       +'<span class="badge '+(def.key==="offline"?"":"ok")+'">'+esc(badge)+'</span></div>'
-      +'<div class="table-wrap"><table><thead><tr><th>IP</th><th>主机名</th><th>MAC</th><th>接入方式</th><th>频段 / 信道</th><th class="num">协商速率</th><th>信号</th>'
+      +'<div class="table-wrap"><table><thead><tr><th>IP</th><th>主机名</th><th>MAC</th><th>接入方式</th><th>频段 / 信道</th><th class="ctr">协商速率</th><th>信号</th>'
       +'<th class="num">连接数</th><th class="num">下载</th><th class="num">上传</th>'
       +'<th title="按采集周期记录的上线确认时间">上线时间</th>'
       +'<th title="最后一次在线确认时间，精度约 10 秒">下线时间</th>'
