@@ -2,6 +2,27 @@ package main
 
 import "testing"
 
+func TestParseIPNeigh(t *testing.T) {
+	text := `192.168.31.9 dev br-lan lladdr d2:24:61:77:ff:2e STALE
+10.177.182.51 dev br-lan lladdr 28:16:7f:3a:06:90 FAILED
+192.168.31.255 dev br-lan lladdr ff:ff:ff:ff:ff:ff NOARP
+192.168.31.77 dev br-lan  FAILED
+`
+	macs, states := parseIPNeigh(text)
+	if macs["192.168.31.9"] != "d2:24:61:77:ff:2e" || states["192.168.31.9"] != "STALE" {
+		t.Fatalf("stale entry=%+v %+v", macs, states)
+	}
+	if macs["10.177.182.51"] != "28:16:7f:3a:06:90" || states["10.177.182.51"] != "FAILED" {
+		t.Fatalf("failed entry=%+v %+v", macs, states)
+	}
+	if _, ok := macs["192.168.31.255"]; ok {
+		t.Fatalf("broadcast neighbor should be ignored: %+v", macs)
+	}
+	if _, ok := macs["192.168.31.77"]; ok {
+		t.Fatalf("neighbor without lladdr should be ignored: %+v", macs)
+	}
+}
+
 func TestParseIWInfo(t *testing.T) {
 	text := `phy#0
 	Interface wl0

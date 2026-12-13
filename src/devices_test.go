@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net"
 	"reflect"
 	"strings"
 	"testing"
@@ -142,5 +143,71 @@ func TestBuildDeviceSummaryIgnoresManyDestinationsOnOnePort(t *testing.T) {
 	}
 	if phone.ScanSuspect || summary.ScanHint != "" {
 		t.Fatalf("many destinations on one port should not be reported as a scan: %+v", summary)
+	}
+}
+
+func TestBuildDeviceSummaryFiltersStaleARPOnly(t *testing.T) {
+	_, lan, err := net.ParseCIDR("192.168.31.0/24")
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary := buildDeviceSummaryWithFilter(
+		map[string]string{
+			"192.168.31.9":  "d2:24:61:77:ff:2e",
+			"192.168.31.10": "aa:bb:cc:dd:ee:10",
+		},
+		nil, "", 1760000000,
+		deviceFilter{
+			LocalNets: []*net.IPNet{lan},
+			ARPStates: map[string]string{
+				"192.168.31.9":  "STALE",
+				"192.168.31.10": "REACHABLE",
+			},
+		})
+	byIP := map[string]Device{}
+	for _, device := range summary.Devices {
+		byIP[device.IP] = device
+	}
+	if _, ok := byIP["192.168.31.9"]; ok {
+		t.Fatalf("stale ARP-only device should be hidden: %+v", summary.Devices)
+	}
+	if _, ok := byIP["192.168.31.10"]; !ok {
+		t.Fatalf("reachable ARP device should remain: %+v", summary.Devices)
+	}
+}
+
+func TestBuildDeviceSummaryHidesOffLANARPOnly(t *testing.T) {
+	_, lan, err := net.ParseCIDR("192.168.31.0/24")
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary := buildDeviceSummaryWithFilter(
+		map[string]string{"10.177.182.51": "28:16:7f:3a:06:90"},
+		nil, "", 1760000000,
+		deviceFilter{
+			LocalNets: []*net.IPNet{lan},
+			ARPStates: map[string]string{"10.177.182.51": "REACHABLE"},
+		})
+	if len(summary.Devices) != 0 {
+		t.Fatalf("off-LAN ARP-only device should be hidden: %+v", summary.Devices)
+	}
+}
+
+func TestBuildDeviceSummaryKeepsDHCPDeviceWithStaleARP(t *testing.T) {
+	_, lan, err := net.ParseCIDR("192.168.31.0/24")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mac := "aa:bb:cc:dd:ee:20"
+	summary := buildDeviceSummaryWithFilter(
+		map[string]string{"192.168.31.20": mac},
+		map[string]dhcpLease{"192.168.31.20": {MAC: mac, Hostname: "idle-phone"}},
+		"", 1760000000,
+		deviceFilter{
+			LocalNets: []*net.IPNet{lan},
+			ARPStates: map[string]string{"192.168.31.20": "STALE"},
+		})
+	if len(summary.Devices) != 1 || summary.Devices[0].Hostname != "idle-phone" {
+		t.Fatalf("DHCP device with stale ARP should remain: %+v", summary.Devices)
 	}
 }

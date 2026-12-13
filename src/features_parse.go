@@ -717,6 +717,42 @@ func parseBridgeFDB(text string, wireless map[string]bool, local map[string]bool
 	return out
 }
 
+var ipNeighStates = map[string]bool{
+	"REACHABLE": true, "STALE": true, "DELAY": true, "PROBE": true,
+	"FAILED": true, "INCOMPLETE": true, "NOARP": true, "PERMANENT": true,
+}
+
+func parseIPNeigh(text string) (map[string]string, map[string]string) {
+	macs := map[string]string{}
+	states := map[string]string{}
+	for _, line := range strings.Split(text, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 3 || !isPrivateIPv4(fields[0]) {
+			continue
+		}
+		ip := fields[0]
+		macText := ""
+		state := ""
+		for i := 1; i < len(fields); i++ {
+			switch {
+			case fields[i] == "lladdr" && i+1 < len(fields):
+				macText = strings.ToLower(fields[i+1])
+			case ipNeighStates[strings.ToUpper(fields[i])]:
+				state = strings.ToUpper(fields[i])
+			}
+		}
+		hw, err := net.ParseMAC(macText)
+		if err != nil || hw[0]&1 != 0 {
+			continue
+		}
+		macs[ip] = hw.String()
+		if state != "" {
+			states[ip] = state
+		}
+	}
+	return macs, states
+}
+
 func parseKeyValue(text, key string) string {
 	for _, line := range strings.Split(text, "\n") {
 		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")

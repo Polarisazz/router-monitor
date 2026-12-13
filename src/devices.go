@@ -23,7 +23,16 @@ type scanPeerStats struct {
 	Connections int
 }
 
+type deviceFilter struct {
+	LocalNets []*net.IPNet
+	ARPStates map[string]string
+}
+
 func buildDeviceSummary(arp map[string]string, leases map[string]dhcpLease, conntrack string, now int64) DeviceSummary {
+	return buildDeviceSummaryWithFilter(arp, leases, conntrack, now, deviceFilter{})
+}
+
+func buildDeviceSummaryWithFilter(arp map[string]string, leases map[string]dhcpLease, conntrack string, now int64, filter deviceFilter) DeviceSummary {
 	out := DeviceSummary{Devices: []Device{}, Top: []Device{}, Available: true, UpdatedAt: now}
 	items := map[string]*Device{}
 	ports := map[string]map[string]bool{}
@@ -52,6 +61,9 @@ func buildDeviceSummary(arp map[string]string, leases map[string]dhcpLease, conn
 	}
 
 	for ip, mac := range arp {
+		if len(filter.LocalNets) > 0 && !ipInNets(ip, filter.LocalNets) {
+			continue
+		}
 		if d := add(ip); d != nil {
 			d.MAC = mac
 			d.Scope = "lan"
@@ -118,6 +130,9 @@ func buildDeviceSummary(arp map[string]string, leases map[string]dhcpLease, conn
 		}
 	}
 	for ip, d := range items {
+		if len(d.Sources) == 1 && d.Sources[0] == "arp" && !arpStateOnline(filter.ARPStates[ip]) {
+			continue
+		}
 		if lease, ok := leases[ip]; ok && d.Hostname == "" {
 			d.Hostname = lease.Hostname
 		}
@@ -149,6 +164,28 @@ func buildDeviceSummary(arp map[string]string, leases map[string]dhcpLease, conn
 		out.Top = out.Top[:12]
 	}
 	return out
+}
+
+func arpStateOnline(state string) bool {
+	switch strings.ToUpper(strings.TrimSpace(state)) {
+	case "STALE", "FAILED", "INCOMPLETE", "NOARP":
+		return false
+	default:
+		return true
+	}
+}
+
+func ipInNets(value string, nets []*net.IPNet) bool {
+	ip := net.ParseIP(strings.TrimSpace(value))
+	if ip == nil {
+		return false
+	}
+	for _, network := range nets {
+		if network != nil && network.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 type conntrackTuple struct {

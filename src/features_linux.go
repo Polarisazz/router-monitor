@@ -634,13 +634,14 @@ func parseBrctlClients(text string, ports []string, wireless, local map[string]b
 	return out
 }
 
-func (s *sampler) collectDevices(now time.Time) DeviceSummary {
+func (s *sampler) collectDevices(network Network, now time.Time) DeviceSummary {
 	s.deviceMu.Lock()
 	due := s.devicesAt.IsZero() || now.Sub(s.devicesAt) >= 10*time.Second
 	if due && !s.deviceLoading {
 		s.deviceLoading = true
+		localNets := localLANNets(network)
 		go func() {
-			data := readDevices()
+			data := readDevices(localNets)
 			s.deviceMu.Lock()
 			s.devices = data
 			s.devicesAt = time.Now()
@@ -653,14 +654,29 @@ func (s *sampler) collectDevices(now time.Time) DeviceSummary {
 	return out
 }
 
-func readDevices() DeviceSummary {
+func localLANNets(network Network) []*net.IPNet {
+	nets := []*net.IPNet{}
+	for _, iface := range network.Interfaces {
+		if iface.Kind != "bridge" || iface.Name == "br-docker" {
+			continue
+		}
+		_, ipNet, err := net.ParseCIDR(network.IPv4[iface.Name])
+		if err == nil {
+			nets = append(nets, ipNet)
+		}
+	}
+	return nets
+}
+
+func readDevices(localNets []*net.IPNet) DeviceSummary {
 	leases := readDHCPLeases()
-	arp := readARP()
+	arp, arpStates := readARPWithStates()
 	conntrack := readText("/proc/net/nf_conntrack")
 	if conntrack == "" {
 		conntrack = readText("/proc/net/ip_conntrack")
 	}
-	summary := buildDeviceSummary(arp, leases, conntrack, time.Now().Unix())
+	summary := buildDeviceSummaryWithFilter(arp, leases, conntrack, time.Now().Unix(),
+		deviceFilter{LocalNets: localNets, ARPStates: arpStates})
 	enrichDeviceLinkSpeeds(&summary)
 	return summary
 }
@@ -695,7 +711,14 @@ func readDHCPLeases() map[string]dhcpLease {
 }
 
 func readARP() map[string]string {
+	arp, _ := readARPWithStates()
+	return arp
+}
+
+func readARPWithStates() (map[string]string, map[string]string) {
 	out := map[string]string{}
+	states := map[string]string{}
+	neighMACs, neighStates := readIPNeigh()
 	lines := strings.Split(readText("/proc/net/arp"), "\n")
 	for i, line := range lines {
 		if i == 0 {
@@ -709,8 +732,30 @@ func readARP() map[string]string {
 			continue
 		}
 		out[f[0]] = strings.ToLower(f[3])
+		if state := neighStates[f[0]]; state != "" {
+			states[f[0]] = state
+		}
 	}
-	return out
+	for ip, mac := range neighMACs {
+		if _, exists := out[ip]; !exists {
+			out[ip] = mac
+		}
+		if state := neighStates[ip]; state != "" {
+			states[ip] = state
+		}
+	}
+	return out, states
+}
+
+func readIPNeigh() (map[string]string, map[string]string) {
+	if !hasCommand("ip") {
+		return map[string]string{}, map[string]string{}
+	}
+	text, ok := runCommand(2*time.Second, "ip", "neigh", "show")
+	if !ok {
+		return map[string]string{}, map[string]string{}
+	}
+	return parseIPNeigh(text)
 }
 
 func runCommand(timeout time.Duration, name string, args ...string) (string, bool) {
