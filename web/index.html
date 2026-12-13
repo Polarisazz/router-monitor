@@ -208,6 +208,10 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;fl
 canvas.spark{width:100%;display:block}
 .sparkwrap{margin-top:12px}
 .sparkwrap .lab{display:flex;justify-content:space-between;gap:10px;font-size:11px;color:var(--dim2);margin-bottom:4px}
+.card.net{display:flex;flex-direction:column}
+.card.net .sparkwrap{flex:1;display:flex;flex-direction:column;min-height:0}
+.card.net .sparkwrap .lab{flex:0 0 auto}
+.card.net .sparkwrap canvas{flex:1;min-height:46px}
 .chartbox{margin-top:10px;background:rgba(10,15,23,.34);border:1px solid rgba(31,44,61,.7);border-radius:12px;padding:10px}
 .chartbox canvas{display:block;width:100%}
 .charthead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:7px}
@@ -548,7 +552,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
           <div class="net-foot" id="netFoot"></div>
           <div class="sparkwrap">
             <div class="lab"><span id="netChartLabel">吞吐（近 3 分钟）</span><span class="chartkey"><i style="background:var(--blue)"></i>下行<i style="background:var(--pink)"></i>上行</span></div>
-            <canvas class="spark" id="sparkNet" height="46"></canvas>
+            <canvas class="spark" id="sparkNet" height="46" data-fill></canvas>
           </div>
         </section>
 
@@ -1098,11 +1102,17 @@ function toast(message,type){
 /* ---------- 画图 ---------- */
 function fitCanvas(cv){
   const dpr=window.devicePixelRatio||1;
-  let h=Number(cv.dataset.h);
-  if(!Number.isFinite(h)||h<=0){
-    h=Number(cv.getAttribute("height"))||150;
-    h=Math.max(1,Math.round(h));
-    cv.dataset.h=String(h);
+  const fill=cv.hasAttribute("data-fill");
+  let h;
+  if(fill){
+    h=Math.max(1,Math.round(cv.getBoundingClientRect().height));
+  }else{
+    h=Number(cv.dataset.h);
+    if(!Number.isFinite(h)||h<=0){
+      h=Number(cv.getAttribute("height"))||150;
+      h=Math.max(1,Math.round(h));
+      cv.dataset.h=String(h);
+    }
   }
   const rect=cv.getBoundingClientRect();
   const w=Math.max(0,Math.floor(rect.width));
@@ -1110,7 +1120,7 @@ function fitCanvas(cv){
   if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){
     cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
   }
-  cv.style.height=h+"px";
+  if(!fill) cv.style.height=h+"px";
   const ctx=cv.getContext("2d");
   ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.clearRect(0,0,w,h);
