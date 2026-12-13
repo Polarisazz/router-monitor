@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const version = "1.6.28"
+const version = "1.6.29"
 const historySeconds = 180
 
 type TempPoint [2]interface{}
@@ -264,6 +264,7 @@ type sampler struct {
 	deviceTrafficSince    string
 	deviceTraffic         map[string]*deviceTrafficEntry
 	deviceFlows           map[string]deviceFlowBytes
+	deviceWiFi            map[string]deviceFlowBytes
 	deviceTrafficLastSave time.Time
 	deviceTrafficDirty    bool
 	sessionMu             sync.Mutex

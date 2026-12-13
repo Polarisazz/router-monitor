@@ -10,7 +10,10 @@ import (
 	"time"
 )
 
-const trafficDateLayout = "2006-01-02"
+const (
+	trafficDateLayout          = "2006-01-02"
+	deviceTrafficLedgerVersion = 2
+)
 
 var trafficZoneOffsets = map[string]int{
 	"Asia/Shanghai":  8 * 3600,
@@ -369,6 +372,10 @@ func (s *sampler) loadDeviceTraffic() {
 		logLine("设备流量账本损坏，已重新开始累计：%v", err)
 		return
 	}
+	if stored.Version < deviceTrafficLedgerVersion {
+		logLine("设备流量账本升级，旧版方向统计已丢弃")
+		return
+	}
 	devices := make(map[string]*deviceTrafficEntry, len(stored.Devices))
 	for key, item := range stored.Devices {
 		if key == "" {
@@ -416,7 +423,7 @@ func (s *sampler) saveDeviceTraffic() {
 	if path == "" {
 		return
 	}
-	data, err := json.Marshal(deviceTrafficLedger{Version: 1, Since: since, Devices: devices})
+	data, err := json.Marshal(deviceTrafficLedger{Version: deviceTrafficLedgerVersion, Since: since, Devices: devices})
 	if err != nil {
 		return
 	}
@@ -432,7 +439,7 @@ func (s *sampler) saveDeviceTraffic() {
 	}
 }
 
-func (s *sampler) recordDeviceTraffic(now time.Time, devices DeviceSummary) {
+func (s *sampler) recordDeviceTraffic(now time.Time, devices DeviceSummary, wifi WiFiInfo) {
 	if s.demo {
 		return
 	}
@@ -442,10 +449,10 @@ func (s *sampler) recordDeviceTraffic(now time.Time, devices DeviceSummary) {
 	if !enabled {
 		return
 	}
-	s.recordDeviceTrafficSamples(now, devices, readConntrackText())
+	s.recordDeviceTrafficSamples(now, devices, wifi, readConntrackText())
 }
 
-func (s *sampler) recordDeviceTrafficSamples(now time.Time, devices DeviceSummary, conntrack string) {
+func (s *sampler) recordDeviceTrafficSamples(now time.Time, devices DeviceSummary, wifi WiFiInfo, conntrack string) {
 	byIP := map[string]string{}
 	meta := map[string]Device{}
 	for _, device := range devices.Devices {
@@ -457,6 +464,27 @@ func (s *sampler) recordDeviceTrafficSamples(now time.Time, devices DeviceSummar
 			byIP[device.IP] = key
 		}
 		meta[key] = device
+	}
+	wifiCounters := map[string]deviceFlowBytes{}
+	wifiKeys := map[string]bool{}
+	for _, client := range wifi.Clients {
+		if !client.TrafficAvailable {
+			continue
+		}
+		mac := strings.ToLower(strings.TrimSpace(client.MAC))
+		if mac == "" {
+			continue
+		}
+		wifiCounters[mac] = deviceFlowBytes{RX: client.TXBytes, TX: client.RXBytes}
+		wifiKeys[mac] = true
+		if client.IP != "" {
+			byIP[client.IP] = mac
+		}
+		if _, ok := meta[mac]; !ok {
+			meta[mac] = Device{
+				IP: client.IP, MAC: mac, Hostname: client.Hostname, Scope: "lan",
+			}
+		}
 	}
 	loc := s.trafficLoc()
 	dayKey := trafficDayKey(now, loc)
@@ -490,6 +518,27 @@ func (s *sampler) recordDeviceTrafficSamples(now time.Time, devices DeviceSummar
 			s.deviceTrafficDirty = true
 		}
 	}
+	nextWiFi := map[string]deviceFlowBytes{}
+	for mac, current := range wifiCounters {
+		nextWiFi[mac] = current
+		old, ok := s.deviceWiFi[mac]
+		if !ok {
+			continue
+		}
+		downloadDelta := counterDelta(current.RX, old.RX)
+		uploadDelta := counterDelta(current.TX, old.TX)
+		if downloadDelta == 0 && uploadDelta == 0 {
+			continue
+		}
+		entry := s.ensureDeviceTrafficLocked(mac)
+		day := entry.Days[dayKey]
+		day.RX += downloadDelta
+		day.TX += uploadDelta
+		entry.Days[dayKey] = day
+		entry.Updated = now.Unix()
+		s.deviceTrafficDirty = true
+	}
+	s.deviceWiFi = nextWiFi
 	if conntrack != "" {
 		deltas, nextFlows := deviceTrafficSamples(conntrack, s.deviceFlows)
 		s.deviceFlows = nextFlows
@@ -500,6 +549,9 @@ func (s *sampler) recordDeviceTrafficSamples(now time.Time, devices DeviceSummar
 			key := byIP[ip]
 			if key == "" {
 				key = "ip:" + ip
+			}
+			if wifiKeys[key] {
+				continue
 			}
 			entry := s.ensureDeviceTrafficLocked(key)
 			day := entry.Days[dayKey]

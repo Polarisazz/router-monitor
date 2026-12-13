@@ -632,7 +632,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
             </table>
           </div>
           <div class="table-note">
-            按天累计 WAN 流量并持久化到路由器 <b>/data</b>，服务和路由器重启后仍会保留。累计从启用本功能当天开始，之前的历史流量无法补算；监控未运行期间可能缺少记录。选择单台设备后，展示该设备经 conntrack 统计的流量，统计口径为路由器当前可见连接。
+            按天累计 WAN 流量并持久化到路由器 <b>/data</b>，服务和路由器重启后仍会保留。累计从启用本功能当天开始，之前的历史流量无法补算；监控未运行期间可能缺少记录。选择单台设备后，Wi-Fi 设备优先使用无线收发计数，其余设备使用 conntrack 统计。
           </div>
         </section>
 

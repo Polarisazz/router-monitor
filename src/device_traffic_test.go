@@ -34,6 +34,30 @@ func TestDeviceTrafficSamplesDelta(t *testing.T) {
 	}
 }
 
+func TestDeviceTrafficPrefersWiFiCounters(t *testing.T) {
+	s := newSampler(false, time.Second)
+	s.cfg.Timezone = "UTC"
+	s.setDeviceTrafficFile(filepath.Join(testDir(t), "device-traffic.json"))
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	mac := "aa:bb:cc:dd:ee:20"
+	devices := DeviceSummary{Devices: []Device{{
+		IP: "192.168.31.20", MAC: mac, Hostname: "phone", Scope: "lan",
+	}}}
+	wifi := func(download, upload uint64) WiFiInfo {
+		return WiFiInfo{Clients: []WiFiClient{{
+			MAC: mac, IP: "192.168.31.20", Hostname: "phone",
+			RXBytes: upload, TXBytes: download, TrafficAvailable: true,
+		}}}
+	}
+	s.recordDeviceTrafficSamples(now, devices, wifi(4000, 1000), testDeviceConntrackLine(9000, 9000))
+	s.recordDeviceTrafficSamples(now.Add(time.Second), devices, wifi(7000, 3000), testDeviceConntrackLine(99000, 99000))
+
+	summary := s.deviceTrafficSummaries(now.Add(time.Second))
+	if len(summary) != 1 || summary[0].Today.RX != 3000 || summary[0].Today.TX != 2000 {
+		t.Fatalf("wifi counters were not used: %+v", summary)
+	}
+}
+
 func TestDeviceTrafficLedgerPersistenceAndReport(t *testing.T) {
 	dir := testDir(t)
 	path := filepath.Join(dir, "device-traffic.json")
@@ -46,8 +70,8 @@ func TestDeviceTrafficLedgerPersistenceAndReport(t *testing.T) {
 		Hostname: "phone", Scope: "lan",
 	}}}
 
-	s.recordDeviceTrafficSamples(now, DeviceSummary{}, testDeviceConntrackLine(1000, 4000))
-	s.recordDeviceTrafficSamples(now.Add(time.Second), devices, testDeviceConntrackLine(3000, 7000))
+	s.recordDeviceTrafficSamples(now, DeviceSummary{}, WiFiInfo{}, testDeviceConntrackLine(1000, 4000))
+	s.recordDeviceTrafficSamples(now.Add(time.Second), devices, WiFiInfo{}, testDeviceConntrackLine(3000, 7000))
 	s.saveDeviceTraffic()
 
 	summary := s.deviceTrafficSummaries(now.Add(time.Second))
@@ -89,8 +113,8 @@ func TestDeviceTrafficAPI(t *testing.T) {
 	devices := DeviceSummary{Devices: []Device{{
 		IP: "192.168.31.20", MAC: "aa:bb:cc:dd:ee:20", Hostname: "phone", Scope: "lan",
 	}}}
-	s.recordDeviceTrafficSamples(now, devices, testDeviceConntrackLine(1000, 4000))
-	s.recordDeviceTrafficSamples(now.Add(time.Second), devices, testDeviceConntrackLine(3000, 7000))
+	s.recordDeviceTrafficSamples(now, devices, WiFiInfo{}, testDeviceConntrackLine(1000, 4000))
+	s.recordDeviceTrafficSamples(now.Add(time.Second), devices, WiFiInfo{}, testDeviceConntrackLine(3000, 7000))
 
 	handler := makeMuxWithOptions(s, webDir, "", appPaths{DataDir: dir})
 	req := httptest.NewRequest(http.MethodGet,
