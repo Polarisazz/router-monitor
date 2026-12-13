@@ -65,14 +65,57 @@ type trafficLedger struct {
 }
 
 type trafficReport struct {
-	From    string         `json:"from"`
-	To      string         `json:"to"`
-	Since   string         `json:"since"`
-	RX      uint64         `json:"rx"`
-	TX      uint64         `json:"tx"`
-	Total   uint64         `json:"total"`
-	Days    []trafficDay   `json:"days"`
-	Summary trafficSummary `json:"summary"`
+	From    string                 `json:"from"`
+	To      string                 `json:"to"`
+	Since   string                 `json:"since"`
+	RX      uint64                 `json:"rx"`
+	TX      uint64                 `json:"tx"`
+	Total   uint64                 `json:"total"`
+	Days    []trafficDay           `json:"days"`
+	Summary trafficSummary         `json:"summary"`
+	Device  *deviceTrafficSummary  `json:"device,omitempty"`
+	Devices []deviceTrafficSummary `json:"devices,omitempty"`
+}
+
+type deviceTrafficEntry struct {
+	MAC      string                    `json:"mac,omitempty"`
+	IP       string                    `json:"ip,omitempty"`
+	Hostname string                    `json:"hostname,omitempty"`
+	Updated  int64                     `json:"updated,omitempty"`
+	Days     map[string]trafficCounter `json:"days,omitempty"`
+}
+
+type deviceTrafficLedger struct {
+	Version int                           `json:"version"`
+	Since   string                        `json:"since"`
+	Devices map[string]deviceTrafficEntry `json:"devices"`
+}
+
+type deviceTrafficSummary struct {
+	Key      string        `json:"key"`
+	MAC      string        `json:"mac,omitempty"`
+	IP       string        `json:"ip,omitempty"`
+	Hostname string        `json:"hostname,omitempty"`
+	Days     int           `json:"days"`
+	Updated  int64         `json:"updated,omitempty"`
+	Today    trafficTotals `json:"today"`
+	Week     trafficTotals `json:"week"`
+	Month    trafficTotals `json:"month"`
+	Year     trafficTotals `json:"year"`
+	All      trafficTotals `json:"all"`
+}
+
+type deviceFlowBytes struct {
+	RX uint64
+	TX uint64
+}
+
+type trafficPeriodTotals struct {
+	Today trafficTotals
+	Week  trafficTotals
+	Month trafficTotals
+	Year  trafficTotals
+	All   trafficTotals
 }
 
 func trafficFileName(dataDir string) string {
@@ -80,6 +123,13 @@ func trafficFileName(dataDir string) string {
 		return ""
 	}
 	return filepath.Join(dataDir, "traffic.json")
+}
+
+func deviceTrafficFileName(dataDir string) string {
+	if dataDir == "" {
+		return ""
+	}
+	return filepath.Join(dataDir, "device-traffic.json")
 }
 
 func trafficLocation(name string) *time.Location {
@@ -290,6 +340,416 @@ func (s *sampler) saveTraffic() {
 	}
 }
 
+func (s *sampler) setDeviceTrafficFile(path string) {
+	if path == "" || s.demo {
+		return
+	}
+	s.deviceTrafficMu.Lock()
+	s.deviceTrafficFile = path
+	if s.deviceTraffic == nil {
+		s.deviceTraffic = map[string]*deviceTrafficEntry{}
+	}
+	s.deviceTrafficMu.Unlock()
+	s.loadDeviceTraffic()
+}
+
+func (s *sampler) loadDeviceTraffic() {
+	s.deviceTrafficMu.Lock()
+	path := s.deviceTrafficFile
+	s.deviceTrafficMu.Unlock()
+	if path == "" {
+		return
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	var stored deviceTrafficLedger
+	if err := json.Unmarshal(data, &stored); err != nil {
+		logLine("设备流量账本损坏，已重新开始累计：%v", err)
+		return
+	}
+	devices := make(map[string]*deviceTrafficEntry, len(stored.Devices))
+	for key, item := range stored.Devices {
+		if key == "" {
+			continue
+		}
+		days := make(map[string]trafficCounter, len(item.Days))
+		for day, value := range item.Days {
+			if _, err := time.ParseInLocation(trafficDateLayout, day, time.Local); err != nil {
+				continue
+			}
+			days[day] = value
+		}
+		copy := item
+		copy.Days = days
+		devices[key] = &copy
+	}
+	since := stored.Since
+	if since == "" {
+		since = earliestDeviceTrafficDay(devices)
+	}
+	s.deviceTrafficMu.Lock()
+	s.deviceTraffic = devices
+	s.deviceTrafficSince = since
+	s.deviceTrafficDirty = false
+	s.deviceTrafficMu.Unlock()
+}
+
+func (s *sampler) saveDeviceTraffic() {
+	s.deviceTrafficMu.Lock()
+	path := s.deviceTrafficFile
+	since := s.deviceTrafficSince
+	devices := make(map[string]deviceTrafficEntry, len(s.deviceTraffic))
+	for key, entry := range s.deviceTraffic {
+		days := make(map[string]trafficCounter, len(entry.Days))
+		for day, value := range entry.Days {
+			days[day] = value
+		}
+		devices[key] = deviceTrafficEntry{
+			MAC: entry.MAC, IP: entry.IP, Hostname: entry.Hostname,
+			Updated: entry.Updated, Days: days,
+		}
+	}
+	s.deviceTrafficDirty = false
+	s.deviceTrafficMu.Unlock()
+	if path == "" {
+		return
+	}
+	data, err := json.Marshal(deviceTrafficLedger{Version: 1, Since: since, Devices: devices})
+	if err != nil {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+	}
+}
+
+func (s *sampler) recordDeviceTraffic(now time.Time, devices DeviceSummary) {
+	if s.demo {
+		return
+	}
+	s.deviceTrafficMu.Lock()
+	enabled := s.deviceTrafficFile != ""
+	s.deviceTrafficMu.Unlock()
+	if !enabled {
+		return
+	}
+	s.recordDeviceTrafficSamples(now, devices, readConntrackText())
+}
+
+func (s *sampler) recordDeviceTrafficSamples(now time.Time, devices DeviceSummary, conntrack string) {
+	byIP := map[string]string{}
+	meta := map[string]Device{}
+	for _, device := range devices.Devices {
+		key := deviceSessionKey(device)
+		if key == "" {
+			continue
+		}
+		if device.IP != "" {
+			byIP[device.IP] = key
+		}
+		meta[key] = device
+	}
+	loc := s.trafficLoc()
+	dayKey := trafficDayKey(now, loc)
+
+	s.deviceTrafficMu.Lock()
+	if s.deviceTraffic == nil {
+		s.deviceTraffic = map[string]*deviceTrafficEntry{}
+	}
+	if s.deviceTrafficSince == "" {
+		s.deviceTrafficSince = dayKey
+		s.deviceTrafficDirty = true
+	}
+	for ip, key := range byIP {
+		legacy := "ip:" + ip
+		if key != legacy {
+			s.mergeDeviceTrafficLocked(legacy, key)
+		}
+	}
+	for key, device := range meta {
+		entry := s.ensureDeviceTrafficLocked(key)
+		if device.MAC != "" && entry.MAC != device.MAC {
+			entry.MAC = device.MAC
+			s.deviceTrafficDirty = true
+		}
+		if device.IP != "" && entry.IP != device.IP {
+			entry.IP = device.IP
+			s.deviceTrafficDirty = true
+		}
+		if device.Hostname != "" && entry.Hostname != device.Hostname {
+			entry.Hostname = device.Hostname
+			s.deviceTrafficDirty = true
+		}
+	}
+	if conntrack != "" {
+		deltas, nextFlows := deviceTrafficSamples(conntrack, s.deviceFlows)
+		s.deviceFlows = nextFlows
+		for ip, delta := range deltas {
+			if delta.RX == 0 && delta.TX == 0 {
+				continue
+			}
+			key := byIP[ip]
+			if key == "" {
+				key = "ip:" + ip
+			}
+			entry := s.ensureDeviceTrafficLocked(key)
+			day := entry.Days[dayKey]
+			day.RX += delta.RX
+			day.TX += delta.TX
+			entry.Days[dayKey] = day
+			entry.Updated = now.Unix()
+			s.deviceTrafficDirty = true
+		}
+	}
+	needSave := s.deviceTrafficDirty &&
+		(s.deviceTrafficLastSave.IsZero() || now.Sub(s.deviceTrafficLastSave) >= time.Minute)
+	if needSave {
+		s.deviceTrafficLastSave = now
+	}
+	s.deviceTrafficMu.Unlock()
+	if needSave {
+		s.saveDeviceTraffic()
+	}
+}
+
+func (s *sampler) ensureDeviceTrafficLocked(key string) *deviceTrafficEntry {
+	if s.deviceTraffic == nil {
+		s.deviceTraffic = map[string]*deviceTrafficEntry{}
+	}
+	entry := s.deviceTraffic[key]
+	if entry == nil {
+		entry = &deviceTrafficEntry{Days: map[string]trafficCounter{}}
+		s.deviceTraffic[key] = entry
+		s.deviceTrafficDirty = true
+	}
+	if entry.Days == nil {
+		entry.Days = map[string]trafficCounter{}
+	}
+	return entry
+}
+
+func (s *sampler) mergeDeviceTrafficLocked(oldKey, newKey string) {
+	if oldKey == "" || oldKey == newKey {
+		return
+	}
+	old := s.deviceTraffic[oldKey]
+	if old == nil {
+		return
+	}
+	entry := s.ensureDeviceTrafficLocked(newKey)
+	for day, value := range old.Days {
+		current := entry.Days[day]
+		current.RX += value.RX
+		current.TX += value.TX
+		entry.Days[day] = current
+	}
+	if entry.MAC == "" {
+		entry.MAC = old.MAC
+	}
+	if entry.Hostname == "" {
+		entry.Hostname = old.Hostname
+	}
+	if entry.IP == "" {
+		entry.IP = old.IP
+	}
+	if old.Updated > entry.Updated {
+		entry.Updated = old.Updated
+	}
+	delete(s.deviceTraffic, oldKey)
+	s.deviceTrafficDirty = true
+}
+
+func deviceTrafficSamples(text string, prev map[string]deviceFlowBytes) (map[string]trafficCounter, map[string]deviceFlowBytes) {
+	deltas := map[string]trafficCounter{}
+	next := map[string]deviceFlowBytes{}
+	for _, line := range strings.Split(text, "\n") {
+		tuples := parseConntrackTuples(line)
+		if len(tuples) == 0 {
+			continue
+		}
+		first := tuples[0]
+		srcPrivate := isPrivateIPv4(first.src)
+		dstPrivate := isPrivateIPv4(first.dst)
+		var ip string
+		var rx, tx uint64
+		switch {
+		case srcPrivate && !dstPrivate:
+			ip, tx = first.src, first.bytes
+			if len(tuples) > 1 && tuples[1].src == first.dst && tuples[1].dst == first.src {
+				rx = tuples[1].bytes
+			}
+		case dstPrivate && !srcPrivate:
+			ip, rx = first.dst, first.bytes
+			if len(tuples) > 1 && tuples[1].src == first.dst && tuples[1].dst == first.src {
+				tx = tuples[1].bytes
+			}
+		default:
+			continue
+		}
+		key := parseConntrackProtocol(line) + "|" + first.src + "|" + first.sport + "|" + first.dst + "|" + first.dport
+		current := deviceFlowBytes{RX: rx, TX: tx}
+		next[key] = current
+		old, ok := prev[key]
+		if !ok {
+			continue
+		}
+		rxDelta := counterDelta(current.RX, old.RX)
+		txDelta := counterDelta(current.TX, old.TX)
+		if rxDelta == 0 && txDelta == 0 {
+			continue
+		}
+		value := deltas[ip]
+		value.RX += rxDelta
+		value.TX += txDelta
+		deltas[ip] = value
+	}
+	return deltas, next
+}
+
+func readConntrackText() string {
+	for _, path := range []string{"/proc/net/nf_conntrack", "/proc/net/ip_conntrack"} {
+		data, err := os.ReadFile(path)
+		if err == nil && len(data) > 0 {
+			return string(data)
+		}
+	}
+	return ""
+}
+
+func (s *sampler) deviceTrafficSummaries(now time.Time) []deviceTrafficSummary {
+	loc := s.trafficLoc()
+	s.deviceTrafficMu.Lock()
+	out := make([]deviceTrafficSummary, 0, len(s.deviceTraffic))
+	for key, entry := range s.deviceTraffic {
+		days := make(map[string]trafficCounter, len(entry.Days))
+		for day, value := range entry.Days {
+			days[day] = value
+		}
+		totals := trafficTotalsForDays(days, now, loc)
+		out = append(out, deviceTrafficSummary{
+			Key: key, MAC: entry.MAC, IP: entry.IP, Hostname: entry.Hostname,
+			Days: len(days), Updated: entry.Updated,
+			Today: totals.Today, Week: totals.Week, Month: totals.Month,
+			Year: totals.Year, All: totals.All,
+		})
+	}
+	s.deviceTrafficMu.Unlock()
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Today.Total != out[j].Today.Total {
+			return out[i].Today.Total > out[j].Today.Total
+		}
+		if out[i].All.Total != out[j].All.Total {
+			return out[i].All.Total > out[j].All.Total
+		}
+		return out[i].Key < out[j].Key
+	})
+	return out
+}
+
+func (s *sampler) deviceTrafficReportFor(key, from, to string, now time.Time) (trafficReport, error) {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return trafficReport{}, fmt.Errorf("缺少设备标识")
+	}
+	loc := s.trafficLoc()
+	s.deviceTrafficMu.Lock()
+	entry := s.deviceTraffic[key]
+	if entry == nil {
+		s.deviceTrafficMu.Unlock()
+		return trafficReport{}, fmt.Errorf("没有该设备的流量记录")
+	}
+	days := make(map[string]trafficCounter, len(entry.Days))
+	for day, value := range entry.Days {
+		days[day] = value
+	}
+	device := deviceTrafficSummary{
+		Key: key, MAC: entry.MAC, IP: entry.IP, Hostname: entry.Hostname,
+		Days: len(days), Updated: entry.Updated,
+	}
+	since := earliestTrafficDay(days)
+	if since == "" {
+		since = s.deviceTrafficSince
+	}
+	s.deviceTrafficMu.Unlock()
+
+	if from == "" {
+		from = since
+		if from == "" {
+			from = trafficDayKey(now, loc)
+		}
+	}
+	if to == "" {
+		to = trafficDayKey(now, loc)
+	}
+	fromTime, err := time.ParseInLocation(trafficDateLayout, from, loc)
+	if err != nil {
+		return trafficReport{}, fmt.Errorf("开始日期格式应为 YYYY-MM-DD")
+	}
+	toTime, err := time.ParseInLocation(trafficDateLayout, to, loc)
+	if err != nil {
+		return trafficReport{}, fmt.Errorf("结束日期格式应为 YYYY-MM-DD")
+	}
+	if fromTime.After(toTime) {
+		return trafficReport{}, fmt.Errorf("开始日期不能晚于结束日期")
+	}
+
+	totals := trafficTotalsForDays(days, now, loc)
+	device.Today, device.Week, device.Month = totals.Today, totals.Week, totals.Month
+	device.Year, device.All = totals.Year, totals.All
+	out := trafficReport{
+		From: from, To: to, Since: since, Days: []trafficDay{}, Device: &device,
+		Devices: s.deviceTrafficSummaries(now),
+	}
+	keys := make([]string, 0, len(days))
+	for day := range days {
+		if day >= from && day <= to {
+			keys = append(keys, day)
+		}
+	}
+	sort.Strings(keys)
+	for _, day := range keys {
+		value := days[day]
+		out.RX += value.RX
+		out.TX += value.TX
+		out.Days = append(out.Days, trafficDay{Date: day, RX: value.RX, TX: value.TX, Total: value.RX + value.TX})
+	}
+	out.Total = out.RX + out.TX
+	out.Summary = trafficSummary{
+		Since: since, Days: len(days), Today: device.Today, Week: device.Week,
+		Month: device.Month, Year: device.Year, All: device.All,
+	}
+	return out, nil
+}
+
+func earliestTrafficDay(days map[string]trafficCounter) string {
+	earliest := ""
+	for day := range days {
+		if earliest == "" || day < earliest {
+			earliest = day
+		}
+	}
+	return earliest
+}
+
+func earliestDeviceTrafficDay(devices map[string]*deviceTrafficEntry) string {
+	earliest := ""
+	for _, entry := range devices {
+		if day := earliestTrafficDay(entry.Days); day != "" && (earliest == "" || day < earliest) {
+			earliest = day
+		}
+	}
+	return earliest
+}
+
 func (s *sampler) trafficSummary(now time.Time) trafficSummary {
 	loc := s.trafficLoc()
 	s.trafficMu.Lock()
@@ -300,6 +760,19 @@ func (s *sampler) trafficSummary(now time.Time) trafficSummary {
 	}
 	s.trafficMu.Unlock()
 
+	totals := trafficTotalsForDays(days, now, loc)
+	return trafficSummary{
+		Since: since,
+		Days:  len(days),
+		Today: totals.Today,
+		Week:  totals.Week,
+		Month: totals.Month,
+		Year:  totals.Year,
+		All:   totals.All,
+	}
+}
+
+func trafficTotalsForDays(days map[string]trafficCounter, now time.Time, loc *time.Location) trafficPeriodTotals {
 	local := now.In(loc)
 	today := trafficDayKey(local, loc)
 	weekday := int(local.Weekday())
@@ -311,9 +784,7 @@ func (s *sampler) trafficSummary(now time.Time) trafficSummary {
 	yearStart := time.Date(local.Year(), 1, 1, 0, 0, 0, 0, loc)
 	weekKey, monthKey, yearKey := trafficDayKey(weekStart, loc), trafficDayKey(monthStart, loc), trafficDayKey(yearStart, loc)
 
-	var out trafficSummary
-	out.Since = since
-	out.Days = len(days)
+	var out trafficPeriodTotals
 	for key, value := range days {
 		if key >= today {
 			out.Today.RX += value.RX
@@ -391,5 +862,6 @@ func (s *sampler) trafficReportFor(from, to string, now time.Time) (trafficRepor
 	}
 	out.Total = out.RX + out.TX
 	out.Summary = s.trafficSummary(now)
+	out.Devices = s.deviceTrafficSummaries(now)
 	return out, nil
 }

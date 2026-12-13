@@ -76,7 +76,16 @@ func handleOps(w http.ResponseWriter, r *http.Request, s *sampler, paths appPath
 		})
 	case "/api/traffic":
 		requireGET(w, r, func() {
-			report, err := s.trafficReportFor(r.URL.Query().Get("from"), r.URL.Query().Get("to"), time.Now())
+			from, to := r.URL.Query().Get("from"), r.URL.Query().Get("to")
+			now := time.Now()
+			device := strings.TrimSpace(r.URL.Query().Get("device"))
+			var report trafficReport
+			var err error
+			if device != "" {
+				report, err = s.deviceTrafficReportFor(device, from, to, now)
+			} else {
+				report, err = s.trafficReportFor(from, to, now)
+			}
 			if err != nil {
 				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 				return

@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const version = "1.6.27"
+const version = "1.6.28"
 const historySeconds = 180
 
 type TempPoint [2]interface{}
@@ -212,56 +212,63 @@ type netCounters struct {
 }
 
 type sampler struct {
-	mu                sync.Mutex
-	demo              bool
-	cfg               config
-	interval          time.Duration
-	historySize       int
-	started           time.Time
-	latest            Snapshot
-	histCPU           []float64
-	histMem           []float64
-	histNet           []NetPoint
-	prevCPU           map[string]cpuTimes
-	prevProc          map[int]uint64
-	prevNet           map[string]netCounters
-	prevTime          time.Time
-	procCache         Processes
-	procAt            time.Time
-	procCPUAccum      uint64
-	demoTick          float64
-	rnd               *rand.Rand
-	uid               map[int]string
-	uidAt             time.Time
-	ipv4              map[string]string
-	ipv4At            time.Time
-	quality           *qualityProbe
-	wifiMu            sync.Mutex
-	wifi              WiFiInfo
-	wifiAt            time.Time
-	wifiLoading       bool
-	deviceMu          sync.Mutex
-	devices           DeviceSummary
-	devicesAt         time.Time
-	deviceLoading     bool
-	alertActive       map[string]bool
-	alerts            []Alert
-	notify            *notifier
-	historyPoints     []HistoryPoint
-	historyFile       string
-	historyLastPoint  time.Time
-	historyLastSave   time.Time
-	trafficMu         sync.Mutex
-	trafficFile       string
-	trafficZone       *time.Location
-	trafficSince      string
-	trafficDays       map[string]trafficCounter
-	trafficLast       trafficLast
-	trafficLastSave   time.Time
-	trafficDirty      bool
-	sessionMu         sync.Mutex
-	deviceSessions    map[string]*deviceSession
-	deviceSessionFile string
+	mu                    sync.Mutex
+	demo                  bool
+	cfg                   config
+	interval              time.Duration
+	historySize           int
+	started               time.Time
+	latest                Snapshot
+	histCPU               []float64
+	histMem               []float64
+	histNet               []NetPoint
+	prevCPU               map[string]cpuTimes
+	prevProc              map[int]uint64
+	prevNet               map[string]netCounters
+	prevTime              time.Time
+	procCache             Processes
+	procAt                time.Time
+	procCPUAccum          uint64
+	demoTick              float64
+	rnd                   *rand.Rand
+	uid                   map[int]string
+	uidAt                 time.Time
+	ipv4                  map[string]string
+	ipv4At                time.Time
+	quality               *qualityProbe
+	wifiMu                sync.Mutex
+	wifi                  WiFiInfo
+	wifiAt                time.Time
+	wifiLoading           bool
+	deviceMu              sync.Mutex
+	devices               DeviceSummary
+	devicesAt             time.Time
+	deviceLoading         bool
+	alertActive           map[string]bool
+	alerts                []Alert
+	notify                *notifier
+	historyPoints         []HistoryPoint
+	historyFile           string
+	historyLastPoint      time.Time
+	historyLastSave       time.Time
+	trafficMu             sync.Mutex
+	trafficFile           string
+	trafficZone           *time.Location
+	trafficSince          string
+	trafficDays           map[string]trafficCounter
+	trafficLast           trafficLast
+	trafficLastSave       time.Time
+	trafficDirty          bool
+	deviceTrafficMu       sync.Mutex
+	deviceTrafficFile     string
+	deviceTrafficSince    string
+	deviceTraffic         map[string]*deviceTrafficEntry
+	deviceFlows           map[string]deviceFlowBytes
+	deviceTrafficLastSave time.Time
+	deviceTrafficDirty    bool
+	sessionMu             sync.Mutex
+	deviceSessions        map[string]*deviceSession
+	deviceSessionFile     string
 }
 
 func logLine(format string, args ...interface{}) {
@@ -740,6 +747,7 @@ func main() {
 	}
 	s.setHistoryFile(historyFileName(cfg.DataDir))
 	s.setTrafficFile(trafficFileName(cfg.DataDir))
+	s.setDeviceTrafficFile(deviceTrafficFileName(cfg.DataDir))
 	s.setDeviceSessionFile(deviceSessionFileName(cfg.DataDir))
 	s.quality = newQualityProbe(cfg)
 	s.notify = newNotifier(cfg)

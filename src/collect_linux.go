@@ -67,6 +67,7 @@ func (s *sampler) realStats(now time.Time) Snapshot {
 	}
 	system := s.collectSystem(now)
 	devices := s.collectDevices(network, now)
+	s.recordDeviceTraffic(now, devices)
 	wifi := s.collectWiFi(network.Interfaces, devices, now)
 	devices = s.trackDeviceSessions(devices, wifi, now)
 	quality := WANQuality{}
