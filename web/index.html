@@ -190,7 +190,12 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;fl
 .traffic-device-item.all{flex:0 1 230px}
 .traffic-device-name{width:100%;font-size:12px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .traffic-device-meta{width:100%;font-size:10.5px;color:var(--dim2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ifaces{display:flex;flex-direction:column;gap:12px}
+.iface-scroll{overflow-x:auto;overflow-y:hidden;margin:0 -3px;padding:0 3px 7px;scrollbar-width:thin;scrollbar-color:#64748b #111827}
+.iface-scroll::-webkit-scrollbar{height:10px}
+.iface-scroll::-webkit-scrollbar-track{background:#0b111b;border-radius:99px}
+.iface-scroll::-webkit-scrollbar-thumb{background:#6b7280;border-radius:99px;border:2px solid #0b111b}
+.iface-scroll::-webkit-scrollbar-thumb:hover{background:#94a3b8}
+.ifaces{display:flex;flex-direction:column;gap:12px;min-width:760px}
 .iface{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:clamp(12px,1.4vw,22px);align-items:center;font-size:12px;min-width:0}
 .iface .nm{display:flex;align-items:center;gap:5px;font-weight:650;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap}
 .iface .nm .iname{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -199,6 +204,8 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;fl
 .iface .spd{font-size:9.5px;color:var(--dim2);font-weight:500;flex:0 0 auto}
 .iface .delta{font-size:9.5px;padding:1px 4px;border-radius:4px;background:rgba(248,113,113,.14);color:var(--red);font-weight:700;flex:0 0 auto}
 .iface .rx,.iface .tx{display:grid;grid-template-columns:11px 84px;align-items:center;column-gap:5px;font-variant-numeric:tabular-nums;color:var(--dim);white-space:nowrap}
+.iface .rx{border-radius:5px;cursor:help;outline:none}
+.iface .rx:focus-visible{box-shadow:0 0 0 2px rgba(56,189,248,.45)}
 .iface .rx .arr{color:var(--blue)}
 .iface .tx .arr{color:var(--pink)}
 .iface .rate{text-align:right}
@@ -419,6 +426,7 @@ input[type=file].input{padding:6px;color:var(--dim)}
 .toast.show{opacity:1;transform:none}
 .toast.error{border-color:rgba(248,113,113,.4)}
 .toast.ok{border-color:rgba(52,211,153,.4)}
+.iface-tip{position:fixed;z-index:90;max-width:min(380px,calc(100vw - 24px));padding:9px 11px;border:1px solid var(--line2);border-radius:10px;background:#0b1320;color:var(--txt);font-size:11.5px;line-height:1.55;box-shadow:0 14px 36px rgba(0,0,0,.46);pointer-events:none}
 .auth-mask{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;background:rgba(4,8,14,.8);backdrop-filter:blur(12px)}
 .auth-card{width:min(390px,100%);background:linear-gradient(180deg,var(--panel),var(--bg2));border:1px solid var(--line2);border-radius:18px;padding:22px;box-shadow:0 24px 80px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.04)}
 .auth-card h2{font-size:18px;margin:0 0 6px}
@@ -568,7 +576,9 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
             <div class="n" title="接口计数器自本次启动以来累计"><div class="k" id="rxTotalLabel">↓ 累计下行</div><div class="v" id="rxTotal" style="color:var(--blue)">-</div></div>
             <div class="n" title="接口计数器自本次启动以来累计"><div class="k" id="txTotalLabel">↑ 累计上行</div><div class="v" id="txTotal" style="color:var(--pink)">-</div></div>
           </div>
-          <div class="ifaces" id="ifaces"></div>
+          <div class="iface-scroll">
+            <div class="ifaces" id="ifaces"></div>
+          </div>
           <div class="net-foot" id="netFoot"></div>
           <div class="sparkwrap">
             <div class="lab"><span id="netChartLabel">吞吐（近 3 分钟）</span><span class="chartkey"><i style="background:var(--blue)"></i>下行<i style="background:var(--pink)"></i>上行</span></div>
@@ -942,6 +952,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="iface-tip" id="ifaceTip" role="tooltip" hidden></div>
 
 <script>
 "use strict";
@@ -1231,6 +1242,55 @@ function fmtCompact(v){
   if(v>=1e3) return (v/1e3).toFixed(1)+"K";
   return String(Math.round(v));
 }
+function ifaceDescription(name,kind){
+  const exact={
+    "pppoe-wan":"WAN 宽带拨号接口，承载当前公网连接",
+    "br-lan":"主局域网网桥，聚合有线与主 Wi-Fi 接口",
+    "br-guest":"访客网络网桥",
+    "br-miot":"小米 IoT 专用网桥",
+    "br-docker":"Docker 默认网桥",
+    "bond0":"Linux 链路聚合接口，当前未配置从属网口",
+    "tailscale0":"Tailscale 虚拟 VPN 网卡",
+    "utun":"用户态 VPN / 透明代理 TUN 虚拟网卡",
+    "wifi0":"无线射频 / 驱动层接口，不直接承载 SSID",
+    "wifi1":"无线射频 / 驱动层接口，不直接承载 SSID",
+    "gre0":"GRE 隧道占位接口",
+    "ip6gre0":"IPv6 GRE 隧道占位接口",
+    "ip6tnl0":"IPv6-in-IP 隧道占位接口",
+    "gretap0":"GRE 二层隧道占位接口",
+    "erspan0":"ERSPAN 远程抓包隧道占位接口",
+    "miireg":"小米固件内部注册 / 管理接口",
+    "soc0":"SoC / 交换芯片内部网络接口",
+    "soc1":"SoC / 交换芯片内部网络接口"
+  };
+  const key=String(name||"");
+  if(exact[key]) return exact[key];
+  if(/^wl\d+$/.test(key)) return "Wi-Fi 接口，承载无线客户端或 Mesh 回程";
+  if(/^eth\d+$/.test(key)) return "物理以太网接口";
+  return kind==="wifi"?"无线接口":"网络接口";
+}
+let IFACE_TIP_KEY="";
+function hideIfaceTip(clearKey=true){
+  const tip=$("ifaceTip");
+  if(tip) tip.hidden=true;
+  if(clearKey) IFACE_TIP_KEY="";
+}
+function showIfaceTip(target){
+  const note=target&&target.querySelector(".rx-note");
+  const tip=$("ifaceTip");
+  if(!note||!tip) return;
+  const row=target.closest(".iface");
+  IFACE_TIP_KEY=row?row.dataset.iface||"":"";
+  tip.textContent=note.textContent;
+  tip.hidden=false;
+  const anchor=target.getBoundingClientRect();
+  const box=tip.getBoundingClientRect();
+  const left=Math.max(12,Math.min(window.innerWidth-box.width-12,anchor.right-box.width));
+  let top=anchor.bottom+8;
+  if(top+box.height>window.innerHeight-12) top=anchor.top-box.height-8;
+  tip.style.left=left+"px";
+  tip.style.top=Math.max(12,top)+"px";
+}
 
 /* ---------- 概览 ---------- */
 function renderOverview(d){
@@ -1327,6 +1387,7 @@ function renderOverview(d){
     +'</span>';
   const ifs=net.interfaces||[];
   const ie=$("ifaces"); ie.innerHTML="";
+  hideIfaceTip(false);
   ifs.forEach(it=>{
     const ipVal=net.ipv4&&net.ipv4[it.name];
     const ip=ipVal?'<span class="ip">'+esc(String(ipVal).split("/")[0])+'</span>':"";
@@ -1336,13 +1397,21 @@ function renderOverview(d){
     const speed=it.speed_mbps?'<span class="spd">'+fmtLinkSpeed(it.speed_mbps)+'</span>':"";
     const bad=num(it.rx_errors_delta)+num(it.tx_errors_delta)+num(it.rx_dropped_delta)+num(it.tx_dropped_delta);
     const delta=bad?'<span class="delta" title="本次采样新增错误/丢包">+'+fmtCount(bad)+'</span>':"";
-    const el=document.createElement("div"); el.className="iface";
+    const rxText=fmtBytes(it.rx_rate,true);
+    const rxNote="说明："+ifaceDescription(it.name,it.kind)+"；↓ 下载速率按约 1 秒采样接口计数器计算。";
+    const rxLabel="实时下行速率 "+rxText+"。"+rxNote;
+    const el=document.createElement("div"); el.className="iface"; el.dataset.iface=it.name||"";
     el.title=[it.kind,it.state,it.speed_mbps?fmtLinkSpeed(it.speed_mbps):"",it.duplex,it.mtu?"MTU "+it.mtu:"",it.mac,it.master?"桥接 "+it.master:""].filter(Boolean).join(" · ");
     el.innerHTML='<span class="nm"><i class="sdot '+scls+'"></i><span class="iname">'+esc(it.name)+'</span>'+tag+speed+ip+delta+'</span>'
-      +'<span class="rx"><span class="arr">↓</span><span class="rate">'+fmtBytes(it.rx_rate,true)+'</span></span>'
+      +'<span class="rx" tabindex="0" aria-label="'+escAttr(rxLabel)+'"><span class="arr">↓</span><span class="rate">'+rxText+'</span><span class="rx-note" hidden>'+esc(rxNote)+'</span></span>'
       +'<span class="tx"><span class="arr">↑</span><span class="rate">'+fmtBytes(it.tx_rate,true)+'</span></span>';
     ie.appendChild(el);
   });
+  if(IFACE_TIP_KEY){
+    const targetRow=Array.from(ie.children).find(row=>row.dataset.iface===IFACE_TIP_KEY);
+    const targetRate=targetRow&&targetRow.querySelector(".rx");
+    if(targetRate) showIfaceTip(targetRate); else hideIfaceTip();
+  }
   const cnt=num(net.conntrack_count),cmax=num(net.conntrack_max);
   let foot='<span class="ct">'+ifs.length+' 个接口</span>';
   if(cmax>0){
@@ -2493,6 +2562,26 @@ $("trafficReset").addEventListener("click",()=>{
 });
 
 $("refreshLogsBtn").addEventListener("click",loadLogs);
+document.addEventListener("pointerover",ev=>{
+  const target=ev.target.closest&&ev.target.closest(".iface .rx");
+  if(!target||target.contains(ev.relatedTarget)) return;
+  showIfaceTip(target);
+});
+document.addEventListener("pointerout",ev=>{
+  const target=ev.target.closest&&ev.target.closest(".iface .rx");
+  if(!target||!target.isConnected||target.contains(ev.relatedTarget)) return;
+  hideIfaceTip();
+});
+document.addEventListener("focusin",ev=>{
+  const target=ev.target.closest&&ev.target.closest(".iface .rx");
+  if(target) showIfaceTip(target);
+});
+document.addEventListener("focusout",ev=>{
+  const target=ev.target.closest&&ev.target.closest(".iface .rx");
+  if(target&&target.isConnected) hideIfaceTip();
+});
+window.addEventListener("scroll",hideIfaceTip,true);
+window.addEventListener("resize",hideIfaceTip);
 $("logTail").addEventListener("change",loadLogs);
 $("refreshUpdatesBtn").addEventListener("click",loadUpdates);
 $("checkUpdateBtn").addEventListener("click",checkForUpdates);
