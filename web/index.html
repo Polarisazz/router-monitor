@@ -190,12 +190,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;fl
 .traffic-device-item.all{flex:0 1 230px}
 .traffic-device-name{width:100%;font-size:12px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .traffic-device-meta{width:100%;font-size:10.5px;color:var(--dim2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.iface-scroll{overflow-x:auto;overflow-y:hidden;margin:0 -3px;padding:0 3px 7px;scrollbar-width:thin;scrollbar-color:#64748b #111827}
-.iface-scroll::-webkit-scrollbar{height:10px}
-.iface-scroll::-webkit-scrollbar-track{background:#0b111b;border-radius:99px}
-.iface-scroll::-webkit-scrollbar-thumb{background:#6b7280;border-radius:99px;border:2px solid #0b111b}
-.iface-scroll::-webkit-scrollbar-thumb:hover{background:#94a3b8}
-.ifaces{display:flex;flex-direction:column;gap:12px;min-width:760px}
+.ifaces{display:flex;flex-direction:column;gap:12px}
 .iface{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:clamp(12px,1.4vw,22px);align-items:center;font-size:12px;min-width:0}
 .iface .nm{display:flex;align-items:center;gap:5px;font-weight:650;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap}
 .iface .nm .iname{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -576,9 +571,7 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
             <div class="n" title="接口计数器自本次启动以来累计"><div class="k" id="rxTotalLabel">↓ 累计下行</div><div class="v" id="rxTotal" style="color:var(--blue)">-</div></div>
             <div class="n" title="接口计数器自本次启动以来累计"><div class="k" id="txTotalLabel">↑ 累计上行</div><div class="v" id="txTotal" style="color:var(--pink)">-</div></div>
           </div>
-          <div class="iface-scroll">
-            <div class="ifaces" id="ifaces"></div>
-          </div>
+          <div class="ifaces" id="ifaces"></div>
           <div class="net-foot" id="netFoot"></div>
           <div class="sparkwrap">
             <div class="lab"><span id="netChartLabel">吞吐（近 3 分钟）</span><span class="chartkey"><i style="background:var(--blue)"></i>下行<i style="background:var(--pink)"></i>上行</span></div>
