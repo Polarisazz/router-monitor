@@ -321,6 +321,10 @@ tr.offline-row td{opacity:.62}
 .source-badge.arp{color:var(--green);border-color:rgba(52,211,153,.25);background:rgba(52,211,153,.07)}
 .source-badge.dhcp{color:var(--blue);border-color:rgba(56,189,248,.25);background:rgba(56,189,248,.07)}
 .source-badge.conntrack{color:var(--amber);border-color:rgba(251,191,36,.25);background:rgba(251,191,36,.07)}
+.model-cell{display:flex;flex-direction:column;gap:2px;min-width:118px;max-width:240px}
+.model-name{font-weight:600;line-height:1.35}
+.model-source{font-size:9.5px;color:var(--dim2);line-height:1.3}
+.model-source.verified{color:var(--green)}
 .info-box{display:flex;align-items:flex-start;gap:9px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(56,189,248,.055);color:var(--dim);font-size:11.5px;line-height:1.65}
 .info-box b{color:var(--txt)}
 .stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
@@ -700,14 +704,14 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
             </div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>IP</th><th>主机名</th><th>MAC</th><th>来源</th><th class="num">连接数</th><th class="num">远端端口</th><th class="num">下载</th><th class="num">上传</th><th class="num">近似总量</th><th>最近活跃</th><th>状态</th></tr></thead>
+                <thead><tr><th>IP</th><th>主机名</th><th>型号</th><th>MAC</th><th>来源</th><th class="num">连接数</th><th class="num">远端端口</th><th class="num">下载</th><th class="num">上传</th><th class="num">近似总量</th><th>最近活跃</th><th>状态</th></tr></thead>
                 <tbody id="routedDevicesBody"></tbody>
               </table>
             </div>
           </div>
           <div class="net-more" id="devicesError"></div>
           <div class="table-note">
-            “在线”表示设备当前出现在 ARP 表或 Wi-Fi 客户端列表中；只有 DHCP 租约、没有 ARP/Wi-Fi 证据的设备归入“离线设备”。同一 MAC 的多个 IP 会合并显示。Wi-Fi 设备合并展示，5GHz 优先、2.4GHz 固定排后，并显示频段 / 信道与协商速率；有线设备的速率读取自路由器对应网口，并标注真实端口名，经过交换机时显示的是交换机上行端口速率。其余在线设备按有线、访客或 IoT 网络归类。流量为当前 conntrack 表中两个方向的累计字节，未开启每设备流量统计时仍可能低于真实值。
+            “在线”表示设备当前出现在 ARP 表或 Wi-Fi 客户端列表中；只有 DHCP 租约、没有 ARP/Wi-Fi 证据的设备归入“离线设备”。同一 MAC 的多个 IP 会合并显示。Wi-Fi 设备合并展示，5GHz 优先、2.4GHz 固定排后，并显示频段 / 信道与协商速率；有线设备的速率读取自路由器对应网口，并标注真实端口名，经过交换机时显示的是交换机上行端口速率。其余在线设备按有线、访客或 IoT 网络归类。型号优先读取小米设备的 mDNS / miIO 局域网上报；没有上报时，只对明确可识别的 DHCP 主机名作“主机名推测”，普通主机名不会冒充型号。流量为当前 conntrack 表中两个方向的累计字节，未开启每设备流量统计时仍可能低于真实值。
           </div>
         </section>
       </div>
@@ -1650,14 +1654,14 @@ function renderDeviceSources(x){
 function renderDeviceRows(tbody,list,emptyText,routed){
   tbody.innerHTML="";
   if(!list.length){
-    tbody.innerHTML='<tr><td colspan="11" class="empty">'+esc(emptyText)+'</td></tr>';
+    tbody.innerHTML='<tr><td colspan="12" class="empty">'+esc(emptyText)+'</td></tr>';
     return;
   }
   list.forEach(x=>{
     const tr=document.createElement("tr");
     const status=x.scan_suspect?'<span class="badge critical">疑似扫描</span>'
       :(routed?'<span class="badge info">跨网段</span>':'<span class="badge ok">正常</span>');
-    tr.innerHTML='<td class="pname">'+esc(x.ip||"—")+'</td><td>'+esc(x.hostname||"—")+'</td>'
+    tr.innerHTML='<td class="pname">'+esc(x.ip||"—")+'</td><td>'+esc(x.hostname||"—")+'</td>'+modelCell(x)
       +'<td class="pid">'+esc(x.mac||"—")+'</td><td>'+renderDeviceSources(x)+'</td>'
       +'<td class="num">'+num(x.connections)+'</td><td class="num">'+num(x.ports)+'</td>'
       +'<td class="num">'+fmtBytes(x.download)+'</td><td class="num">'+fmtBytes(x.upload)+'</td>'
@@ -1667,6 +1671,25 @@ function renderDeviceRows(tbody,list,emptyText,routed){
 }
 let DEV_FILTER="all";
 function ipInLan31(ip){ return /^192\.168\.31\.\d{1,3}$/.test(ip||""); }
+function modelSourceRank(source){
+  if(source==="mdns"||source==="miio") return 3;
+  if(source==="hostname") return 1;
+  return 0;
+}
+function modelSourceLabel(source){
+  if(source==="mdns") return "mDNS 上报";
+  if(source==="miio") return "miIO 上报";
+  if(source==="hostname") return "主机名推测";
+  return source||"";
+}
+function modelCell(x){
+  if(!x.model) return '<td><span class="muted">—</span></td>';
+  const label=modelSourceLabel(x.model_source);
+  const detail=[x.model_id&&x.model_id!==x.model?x.model_id:"",label].filter(Boolean).join(" · ");
+  const cls=x.model_source==="mdns"||x.model_source==="miio"?" verified":"";
+  return '<td><div class="model-cell" title="'+escAttr(detail)+'"><span class="model-name">'+esc(x.model)+'</span>'
+    +(label?'<span class="model-source'+cls+'">'+esc(label)+'</span>':'')+'</div></td>';
+}
 function mergeLanDevices(list){
   const map=new Map();
   (list||[]).forEach(x=>{
@@ -1689,6 +1712,9 @@ function mergeLanDevices(list){
     cur.last_offline=Math.max(num(cur.last_offline),num(x.last_offline));
     (Array.isArray(x.sources)?x.sources:[]).forEach(s=>{ if(!cur.sources.includes(s)) cur.sources.push(s); });
     if(!cur.hostname&&x.hostname) cur.hostname=x.hostname;
+    if(x.model&&(!cur.model||modelSourceRank(x.model_source)>modelSourceRank(cur.model_source))){
+      cur.model=x.model; cur.model_id=x.model_id||""; cur.model_source=x.model_source||"";
+    }
     if(ipInLan31(x.ip)&&!ipInLan31(cur.ip)) cur.ip=x.ip;
   });
   return [...map.values()];
@@ -1762,6 +1788,7 @@ function lanRow(x){
   const rate=x.__rate?(fixed(x.__rate,0)+" Mbps"+(x.__linkPort?" · "+esc(x.__linkPort):"")):"—";
   return '<tr class="'+(x.__online?"":"offline-row")+'">'
     +'<td class="pname">'+esc(x.ip||"—")+'</td><td>'+esc(x.hostname||"—")+'</td>'
+    +modelCell(x)
     +'<td class="pid">'+esc(x.mac||"—")+'</td><td>'+accessBadge(x)+'</td>'
     +'<td>'+bandChannel+'</td><td class="ctr">'+rate+'</td>'
     +'<td>'+signalCell(x.__wifi?x.__wifi.signal_dbm:null)+'</td>'
@@ -1793,7 +1820,7 @@ function renderLanGroups(devices){
       +'<div class="device-group-head"><div class="device-group-title"><span class="device-dot"></span>'
       +'<b>'+esc(def.title)+'</b><span class="tiny dim2">'+esc(note)+'</span></div>'
       +'<span class="badge '+(def.key==="offline"?"":"ok")+'">'+esc(badge)+'</span></div>'
-      +'<div class="table-wrap"><table><thead><tr><th>IP</th><th>主机名</th><th>MAC</th><th>接入方式</th><th>频段 / 信道</th><th class="ctr">协商速率</th><th>信号</th>'
+      +'<div class="table-wrap"><table><thead><tr><th>IP</th><th>主机名</th><th title="优先读取 mDNS / miIO 上报；主机名推测会单独标注">型号</th><th>MAC</th><th>接入方式</th><th>频段 / 信道</th><th class="ctr">协商速率</th><th>信号</th>'
       +'<th class="num">连接数</th><th class="num">下载</th><th class="num">上传</th>'
       +'<th title="按采集周期记录的上线确认时间">上线时间</th>'
       +'<th title="最后一次在线确认时间，精度约 10 秒">下线时间</th>'

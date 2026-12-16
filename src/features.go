@@ -55,6 +55,9 @@ type Device struct {
 	IP            string   `json:"ip"`
 	MAC           string   `json:"mac,omitempty"`
 	Hostname      string   `json:"hostname,omitempty"`
+	Model         string   `json:"model,omitempty"`
+	ModelID       string   `json:"model_id,omitempty"`
+	ModelSource   string   `json:"model_source,omitempty"`
 	Scope         string   `json:"scope"`
 	Sources       []string `json:"sources,omitempty"`
 	Connections   int      `json:"connections"`

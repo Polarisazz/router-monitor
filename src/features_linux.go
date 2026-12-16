@@ -678,6 +678,7 @@ func readDevices(localNets []*net.IPNet) DeviceSummary {
 	summary := buildDeviceSummaryWithFilter(arp, leases, conntrack, time.Now().Unix(),
 		deviceFilter{LocalNets: localNets, ARPStates: arpStates})
 	enrichDeviceLinkSpeeds(&summary)
+	enrichDeviceModels(&summary)
 	return summary
 }
 
