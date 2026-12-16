@@ -67,8 +67,10 @@ func buildDeviceSummaryWithFilter(arp map[string]string, leases map[string]dhcpL
 		if d := add(ip); d != nil {
 			d.MAC = mac
 			d.Scope = "lan"
-			d.LastSeen = now
-			addSource(d, "arp")
+			if arpStateOnline(filter.ARPStates[ip]) {
+				d.LastSeen = now
+				addSource(d, "arp")
+			}
 		}
 	}
 	for ip, lease := range leases {
@@ -158,7 +160,7 @@ func buildDeviceSummaryWithFilter(arp map[string]string, leases map[string]dhcpL
 		}
 	}
 	for ip, d := range items {
-		if len(d.Sources) == 1 && d.Sources[0] == "arp" && !arpStateOnline(filter.ARPStates[ip]) {
+		if len(d.Sources) == 0 {
 			continue
 		}
 		if lease, ok := leases[ip]; ok && d.Hostname == "" {

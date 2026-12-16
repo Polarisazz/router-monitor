@@ -226,4 +226,11 @@ func TestBuildDeviceSummaryKeepsDHCPDeviceWithStaleARP(t *testing.T) {
 	if len(summary.Devices) != 1 || summary.Devices[0].Hostname != "idle-phone" {
 		t.Fatalf("DHCP device with stale ARP should remain: %+v", summary.Devices)
 	}
+	device := summary.Devices[0]
+	if hasSource(device.Sources, "arp") {
+		t.Fatalf("stale ARP must not be recorded as online evidence: %+v", device)
+	}
+	if !hasSource(device.Sources, "dhcp") || device.LastSeen != 0 {
+		t.Fatalf("stale DHCP device should only retain lease evidence: %+v", device)
+	}
 }
