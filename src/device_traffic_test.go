@@ -34,6 +34,24 @@ func TestDeviceTrafficSamplesDelta(t *testing.T) {
 	}
 }
 
+func TestDeviceTrafficSamplesTailscale(t *testing.T) {
+	line := func(upload, download uint64) string {
+		return fmt.Sprintf("ipv4 2 tcp 6 431999 ESTABLISHED "+
+			"src=100.110.110.20 dst=1.1.1.1 sport=50000 dport=443 packets=10 bytes=%d "+
+			"src=1.1.1.1 dst=100.110.110.20 sport=443 dport=50000 packets=20 bytes=%d "+
+			"[ASSURED] mark=0 use=1", upload, download)
+	}
+	deltas, next := deviceTrafficSamples(line(1000, 4000), map[string]deviceFlowBytes{})
+	if len(deltas) != 0 {
+		t.Fatalf("baseline should not invent traffic: %+v", deltas)
+	}
+	deltas, _ = deviceTrafficSamples(line(3000, 7000), next)
+	got := deltas["100.110.110.20"]
+	if got.RX != 3000 || got.TX != 2000 {
+		t.Fatalf("unexpected Tailscale deltas: %+v", got)
+	}
+}
+
 func TestDeviceTrafficPrefersWiFiCounters(t *testing.T) {
 	s := newSampler(false, time.Second)
 	s.cfg.Timezone = "UTC"

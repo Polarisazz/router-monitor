@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"sort"
@@ -629,8 +630,8 @@ func deviceTrafficSamples(text string, prev map[string]deviceFlowBytes) (map[str
 			continue
 		}
 		first := tuples[0]
-		srcPrivate := isPrivateIPv4(first.src)
-		dstPrivate := isPrivateIPv4(first.dst)
+		srcPrivate := isTrackedDeviceIPv4(first.src)
+		dstPrivate := isTrackedDeviceIPv4(first.dst)
 		var ip string
 		var rx, tx uint64
 		switch {
@@ -665,6 +666,18 @@ func deviceTrafficSamples(text string, prev map[string]deviceFlowBytes) (map[str
 		deltas[ip] = value
 	}
 	return deltas, next
+}
+
+func isTrackedDeviceIPv4(value string) bool {
+	if isPrivateIPv4(value) {
+		return true
+	}
+	ip := net.ParseIP(strings.TrimSpace(value))
+	if ip == nil {
+		return false
+	}
+	ip4 := ip.To4()
+	return ip4 != nil && ip4[0] == 100 && ip4[1] == 110 && ip4[2] == 110
 }
 
 func readConntrackText() string {

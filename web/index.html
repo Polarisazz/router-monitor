@@ -178,8 +178,18 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;fl
 .traffic-range{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin:12px 0 10px}
 .traffic-field{display:flex;flex-direction:column;gap:4px;font-size:10.5px;color:var(--dim2)}
 .traffic-field .input{padding:6px 9px;font-size:12px}
-#trafficDevice{min-width:150px;max-width:300px}
 .traffic-range .cmeta{margin-left:auto;text-align:right;line-height:1.6}
+.traffic-device-picker{display:flex;flex-direction:column;gap:10px;margin:0 0 12px;padding:10px;border:1px solid var(--line);border-radius:12px;background:rgba(10,15,23,.28)}
+.traffic-device-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.traffic-device-group{display:flex;flex-direction:column;gap:6px}
+.traffic-device-group-title{font-size:10.5px;font-weight:650;color:var(--dim2);letter-spacing:.25px}
+.traffic-device-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:7px}
+.traffic-device-item{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--dim);text-align:left;cursor:pointer;transition:.16s}
+.traffic-device-item:hover{border-color:var(--line2);background:rgba(255,255,255,.045);color:var(--txt)}
+.traffic-device-item.on{border-color:rgba(34,211,238,.5);background:rgba(34,211,238,.12);color:var(--txt);box-shadow:inset 0 0 0 1px rgba(34,211,238,.10)}
+.traffic-device-item.all{flex:0 1 230px}
+.traffic-device-name{width:100%;font-size:12px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.traffic-device-meta{width:100%;font-size:10.5px;color:var(--dim2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ifaces{display:flex;flex-direction:column;gap:12px}
 .iface{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:clamp(12px,1.4vw,22px);align-items:center;font-size:12px;min-width:0}
 .iface .nm{display:flex;align-items:center;gap:5px;font-weight:650;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap}
@@ -618,13 +628,13 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
             <div class="stat"><div class="k">今年</div><div class="v" id="trafficYearTotal">—</div><div class="tiny dim2" id="trafficYearSub">↓ — · ↑ —</div></div>
           </div>
           <div class="traffic-range">
-            <label class="traffic-field"><span>统计对象</span><select class="input" id="trafficDevice"><option value="">全部 WAN 流量</option></select></label>
             <label class="traffic-field"><span>开始日期</span><input class="input" type="date" id="trafficFrom"></label>
             <label class="traffic-field"><span>结束日期</span><input class="input" type="date" id="trafficTo"></label>
             <button class="btn primary" type="button" id="trafficQuery">查询</button>
             <button class="btn" type="button" id="trafficReset">全部时间</button>
             <span class="cmeta" id="trafficRangeMeta">—</span>
           </div>
+          <div class="traffic-device-picker" id="trafficDevicePicker" aria-label="流量统计对象"></div>
           <div class="table-wrap">
             <table>
               <thead><tr><th>日期</th><th class="num">下行</th><th class="num">上行</th><th class="num">合计</th></tr></thead>
@@ -955,6 +965,7 @@ let HIST_RANGE = "1h";
 let HIST_POINTS = [];
 let TRAFFIC_BUSY = false;
 let TRAFFIC_LAST = null;
+let TRAFFIC_DEVICE = "";
 let STATS_BUSY = false;
 let POLL_TIMER = null;
 let PENDING_CONFIG = null;
@@ -1477,7 +1488,7 @@ function renderNetworkPage(d){
     nb.appendChild(tr);
   });
   if(!(net.interfaces||[]).length) nb.innerHTML='<tr><td colspan="9" class="empty">暂无接口数据</td></tr>';
-  if(!$("trafficDevice")||!$("trafficDevice").value) renderTrafficSummary(d.traffic||{});
+  if(!TRAFFIC_DEVICE) renderTrafficSummary(d.traffic||{});
 }
 
 function renderTrafficSummary(t,label){
@@ -1498,20 +1509,85 @@ function renderTrafficSummary(t,label){
     : (prefix+"尚未开始记录");
 }
 
+const TRAFFIC_DEVICE_GROUPS=[
+  {key:"lan",label:"主网络 · 192.168.31.0/24",prefix:[192,168,31]},
+  {key:"tailscale",label:"Tailscale · 100.110.110.0/24",prefix:[100,110,110]}
+];
+
+function ipv4Octets(value){
+  const parts=String(value||"").trim().split(".");
+  if(parts.length!==4) return null;
+  const out=parts.map(x=>/^\d{1,3}$/.test(x)?Number(x):NaN);
+  return out.every(x=>Number.isInteger(x)&&x>=0&&x<=255)?out:null;
+}
+
+function trafficDeviceIP(x){
+  return String((x&&x.ip)||((x&&x.key)||"").replace(/^ip:/,"")||"").trim();
+}
+
+function trafficDeviceGroup(x){
+  const octets=ipv4Octets(trafficDeviceIP(x));
+  if(!octets) return null;
+  return TRAFFIC_DEVICE_GROUPS.find(group=>group.prefix.every((value,index)=>octets[index]===value))||null;
+}
+
+function isVisibleTrafficDevice(x){
+  const group=trafficDeviceGroup(x);
+  if(!group) return false;
+  const octets=ipv4Octets(trafficDeviceIP(x));
+  if(!octets||octets[3]===0||octets[3]===255||octets[3]===1) return false;
+  if(group.key==="tailscale") return true;
+  return Boolean(x.mac||x.hostname||num(x.days)>0
+    ||num(x.today&&x.today.total)>0||num(x.all&&x.all.total)>0);
+}
+
+function createTrafficDeviceButton(device,label,meta,selected){
+  const btn=document.createElement("button");
+  btn.type="button";
+  btn.className="traffic-device-item"+(selected?" on":"");
+  btn.dataset.trafficDevice=device;
+  btn.setAttribute("aria-pressed",selected?"true":"false");
+  const name=document.createElement("span"); name.className="traffic-device-name"; name.textContent=label;
+  const sub=document.createElement("span"); sub.className="traffic-device-meta"; sub.textContent=meta;
+  btn.append(name,sub);
+  btn.title=label+(meta?" · "+meta:"");
+  return btn;
+}
+
 function renderTrafficDeviceOptions(list,selected){
-  const el=$("trafficDevice"); if(!el) return;
-  const current=selected!==undefined?selected:el.value;
-  el.innerHTML='<option value="">全部 WAN 流量</option>';
-  (list||[]).forEach(x=>{
-    const name=x.hostname||x.ip||x.mac||x.key;
-    const extra=[x.ip&&x.ip!==name?x.ip:"",x.mac||""].filter(Boolean).join(" · ");
-    const opt=document.createElement("option");
-    opt.value=x.key||"";
-    opt.textContent=name+(extra?" · "+extra:"")+" · 今日 "+fmtBytes(num(x.today&&x.today.total));
-    el.appendChild(opt);
+  const picker=$("trafficDevicePicker"); if(!picker) return;
+  const visible=(list||[]).filter(isVisibleTrafficDevice);
+  const keys=new Set(visible.map(x=>x.key||""));
+  let current=selected!==undefined?selected:TRAFFIC_DEVICE;
+  if(current&&!keys.has(current)) current="";
+  TRAFFIC_DEVICE=current;
+  picker.innerHTML="";
+
+  const top=document.createElement("div"); top.className="traffic-device-top";
+  const caption=document.createElement("span"); caption.className="cmeta"; caption.textContent="统计对象 · 点击直接切换";
+  const count=document.createElement("span"); count.className="cmeta"; count.textContent=visible.length+" 台设备";
+  top.append(caption,count);
+  picker.appendChild(top);
+
+  const all=createTrafficDeviceButton("","全部 WAN 流量","按天统计整个 WAN",!current);
+  all.classList.add("all");
+  picker.appendChild(all);
+
+  TRAFFIC_DEVICE_GROUPS.forEach(group=>{
+    const items=visible.filter(x=>trafficDeviceGroup(x).key===group.key);
+    if(!items.length) return;
+    const wrap=document.createElement("div"); wrap.className="traffic-device-group";
+    const title=document.createElement("div"); title.className="traffic-device-group-title"; title.textContent=group.label;
+    const grid=document.createElement("div"); grid.className="traffic-device-grid";
+    items.forEach(x=>{
+      const name=x.hostname||x.ip||x.mac||x.key;
+      const extra=[x.ip&&x.ip!==name?x.ip:"",x.mac||""].filter(Boolean).join(" · ");
+      const meta=[extra,"今日 "+fmtBytes(num(x.today&&x.today.total))].filter(Boolean).join(" · ");
+      grid.appendChild(createTrafficDeviceButton(x.key||"",name,meta,current===(x.key||"")));
+    });
+    wrap.append(title,grid);
+    picker.appendChild(wrap);
   });
-  el.value=current;
-  if(el.value!==current) el.value="";
 }
 
 async function loadTraffic(){
@@ -1522,7 +1598,7 @@ async function loadTraffic(){
   const today=localDateKey(new Date());
   if(!fromEl.value) fromEl.value=t.since||today;
   if(!toEl.value) toEl.value=today;
-  const device=$("trafficDevice")?($("trafficDevice").value||""):"";
+  const device=TRAFFIC_DEVICE;
   $("trafficRangeMeta").textContent="正在读取…";
   try{
     let url="api/traffic?from="+encodeURIComponent(fromEl.value)+"&to="+encodeURIComponent(toEl.value);
@@ -2373,7 +2449,15 @@ $("trafficQuery").addEventListener("click",()=>{
   if(!$("trafficFrom").value||!$("trafficTo").value){ toast("请选择开始和结束日期","error"); return; }
   loadTraffic();
 });
-$("trafficDevice").addEventListener("change",()=>{ TRAFFIC_LAST=null; loadTraffic(); });
+$("trafficDevicePicker").addEventListener("click",ev=>{
+  const btn=ev.target.closest("[data-traffic-device]");
+  if(!btn) return;
+  const next=btn.dataset.trafficDevice||"";
+  if(next===TRAFFIC_DEVICE) return;
+  TRAFFIC_DEVICE=next;
+  TRAFFIC_LAST=null;
+  loadTraffic();
+});
 $("trafficReset").addEventListener("click",()=>{
   const t=TRAFFIC_LAST||(LAST&&LAST.traffic)||{};
   $("trafficFrom").value=t.since||localDateKey(new Date());
