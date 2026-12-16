@@ -92,6 +92,34 @@ func buildDeviceSummaryWithFilter(arp map[string]string, leases map[string]dhcpL
 			}
 			isTCP := parseConntrackProtocol(line) == "tcp"
 			touched := map[string]bool{}
+			if ip, download, upload, ok := pairedDeviceFlow(tuples); ok {
+				if device := add(ip); device != nil {
+					device.Download += download
+					device.Upload += upload
+					touched[ip] = true
+					for _, tuple := range tuples {
+						if tuple.src == ip {
+							addDevicePort(ports, ip, tuple.dport)
+							if isTCP {
+								addScanPeer(scanPeers, ip, tuple.dst, tuple.dport)
+							}
+							break
+						}
+						if tuple.dst == ip {
+							addDevicePort(ports, ip, tuple.sport)
+							break
+						}
+					}
+				}
+				for touchedIP := range touched {
+					if device := add(touchedIP); device != nil {
+						device.Connections++
+						device.LastSeen = now
+						addSource(device, "conntrack")
+					}
+				}
+				continue
+			}
 			for index, tuple := range tuples {
 				srcPrivate := isPrivateIPv4(tuple.src)
 				dstPrivate := isPrivateIPv4(tuple.dst)
@@ -227,6 +255,46 @@ func parseConntrackTuples(line string) []conntrackTuple {
 	}
 	flush()
 	return tuples
+}
+
+func pairedDeviceFlow(tuples []conntrackTuple) (string, uint64, uint64, bool) {
+	if len(tuples) == 0 {
+		return "", 0, 0, false
+	}
+	limit := len(tuples)
+	if limit > 2 {
+		limit = 2
+	}
+	for index := 0; index < limit; index++ {
+		tuple := tuples[index]
+		srcTracked := isTrackedDeviceIPv4(tuple.src)
+		dstTracked := isTrackedDeviceIPv4(tuple.dst)
+		if srcTracked == dstTracked {
+			continue
+		}
+		var ip string
+		var download, upload uint64
+		if srcTracked {
+			ip = tuple.src
+			upload = tuple.bytes
+		} else {
+			ip = tuple.dst
+			download = tuple.bytes
+		}
+		if len(tuples) > 1 {
+			other := tuples[0]
+			if index == 0 {
+				other = tuples[1]
+			}
+			if srcTracked {
+				download = other.bytes
+			} else {
+				upload = other.bytes
+			}
+		}
+		return ip, download, upload, true
+	}
+	return "", 0, 0, false
 }
 
 func parseConntrackProtocol(line string) string {

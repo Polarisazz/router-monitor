@@ -80,6 +80,22 @@ func TestBuildDeviceSummaryReportsNoInputs(t *testing.T) {
 	}
 }
 
+func TestBuildDeviceSummaryCountsDownloadWithSNATReply(t *testing.T) {
+	conntrack := "ipv4 2 tcp 6 114 ESTABLISHED " +
+		"src=192.168.31.20 dst=1.1.1.1 sport=50000 dport=443 packets=10 bytes=1200 " +
+		"src=1.1.1.1 dst=203.0.113.10 sport=443 dport=50000 packets=20 bytes=3400 " +
+		"[ASSURED] mark=0 use=1"
+	summary := buildDeviceSummary(
+		map[string]string{"192.168.31.20": "aa:bb:cc:dd:ee:20"},
+		map[string]dhcpLease{"192.168.31.20": {MAC: "aa:bb:cc:dd:ee:20", Hostname: "phone"}},
+		conntrack, 1760000000)
+	phone := summary.Devices[0]
+	if phone.Download != 3400 || phone.Upload != 1200 || phone.Total != 4600 ||
+		phone.Connections != 1 || phone.Ports != 1 {
+		t.Fatalf("NAT download was not attributed: %+v", phone)
+	}
+}
+
 func TestBuildDeviceSummaryIgnoresUDPPeerPortsForScan(t *testing.T) {
 	var conntrack strings.Builder
 	for i := 0; i < 120; i++ {

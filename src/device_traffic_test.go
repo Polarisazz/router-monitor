@@ -34,6 +34,24 @@ func TestDeviceTrafficSamplesDelta(t *testing.T) {
 	}
 }
 
+func TestDeviceTrafficSamplesCountsSNATDownload(t *testing.T) {
+	line := func(upload, download uint64) string {
+		return fmt.Sprintf("ipv4 2 tcp 6 431999 ESTABLISHED "+
+			"src=192.168.31.20 dst=1.1.1.1 sport=50000 dport=443 packets=10 bytes=%d "+
+			"src=1.1.1.1 dst=203.0.113.10 sport=443 dport=50000 packets=20 bytes=%d "+
+			"[ASSURED] mark=0 use=1", upload, download)
+	}
+	deltas, next := deviceTrafficSamples(line(1000, 4000), map[string]deviceFlowBytes{})
+	if len(deltas) != 0 {
+		t.Fatalf("baseline should not invent traffic: %+v", deltas)
+	}
+	deltas, _ = deviceTrafficSamples(line(3000, 7000), next)
+	got := deltas["192.168.31.20"]
+	if got.RX != 3000 || got.TX != 2000 {
+		t.Fatalf("unexpected SNAT deltas: %+v", got)
+	}
+}
+
 func TestDeviceTrafficSamplesTailscale(t *testing.T) {
 	line := func(upload, download uint64) string {
 		return fmt.Sprintf("ipv4 2 tcp 6 431999 ESTABLISHED "+

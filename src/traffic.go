@@ -630,22 +630,8 @@ func deviceTrafficSamples(text string, prev map[string]deviceFlowBytes) (map[str
 			continue
 		}
 		first := tuples[0]
-		srcPrivate := isTrackedDeviceIPv4(first.src)
-		dstPrivate := isTrackedDeviceIPv4(first.dst)
-		var ip string
-		var rx, tx uint64
-		switch {
-		case srcPrivate && !dstPrivate:
-			ip, tx = first.src, first.bytes
-			if len(tuples) > 1 && tuples[1].src == first.dst && tuples[1].dst == first.src {
-				rx = tuples[1].bytes
-			}
-		case dstPrivate && !srcPrivate:
-			ip, rx = first.dst, first.bytes
-			if len(tuples) > 1 && tuples[1].src == first.dst && tuples[1].dst == first.src {
-				tx = tuples[1].bytes
-			}
-		default:
+		ip, rx, tx, ok := pairedDeviceFlow(tuples)
+		if !ok {
 			continue
 		}
 		key := parseConntrackProtocol(line) + "|" + first.src + "|" + first.sport + "|" + first.dst + "|" + first.dport
