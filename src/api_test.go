@@ -88,10 +88,12 @@ func TestOpsAPIsRequireToken(t *testing.T) {
 		"/api/history", "/api/history.csv", "/api/traffic", "/api/logs", "/api/diagnostics",
 		"/api/config/export", "/api/updates", "/api/update/check",
 		"/api/update/apply", "/api/update/rollback",
+		"/api/device/name",
 		"/api/wol", "/api/wol/devices", "/api/wol/wake", "/api/wol/settings",
 	} {
 		method := http.MethodGet
-		if target == "/api/update/rollback" || target == "/api/update/apply" || target == "/api/config/import" {
+		if target == "/api/update/rollback" || target == "/api/update/apply" ||
+			target == "/api/config/import" || target == "/api/device/name" {
 			method = http.MethodPost
 		}
 		req := httptest.NewRequest(method, target, nil)

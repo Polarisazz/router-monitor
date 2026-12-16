@@ -247,6 +247,12 @@ th.ctr,td.ctr{text-align:center}
 td.wrap{white-space:normal;min-width:150px;max-width:340px;overflow-wrap:anywhere}
 .pid{color:var(--dim2)}
 .pname{font-weight:650}
+.device-name{display:inline-flex;align-items:center;gap:6px}
+.device-name-edit{
+  width:20px;height:20px;padding:0;border:0;border-radius:5px;background:transparent;
+  color:var(--dim2);cursor:pointer;font-size:12px;line-height:1;
+}
+.device-name-edit:hover,.device-name-edit:focus-visible{background:rgba(34,211,238,.12);color:var(--cyan);outline:none}
 .pcmd{color:var(--dim2);max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:bottom}
 .mini{display:inline-block;width:46px;height:6px;border-radius:99px;background:#1b2634;overflow:hidden;vertical-align:middle;margin-right:7px}
 .mini>i{display:block;height:100%;background:linear-gradient(90deg,#0891b2,#22d3ee)}
@@ -703,14 +709,14 @@ footer{text-align:center;color:var(--dim2);font-size:11.5px;margin:22px 0 6px;li
             </div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>IP</th><th>主机名</th><th>MAC</th><th>来源</th><th class="num">连接数</th><th class="num">远端端口</th><th class="num">下载</th><th class="num">上传</th><th class="num">近似总量</th><th>最近活跃</th><th>状态</th></tr></thead>
+                <thead><tr><th>IP</th><th title="点击铅笔图标可手动改名">主机名</th><th>MAC</th><th>来源</th><th class="num">连接数</th><th class="num">远端端口</th><th class="num">下载</th><th class="num">上传</th><th class="num">近似总量</th><th>最近活跃</th><th>状态</th></tr></thead>
                 <tbody id="routedDevicesBody"></tbody>
               </table>
             </div>
           </div>
           <div class="net-more" id="devicesError"></div>
           <div class="table-note">
-            “在线”表示设备当前出现在 ARP 表或 Wi-Fi 客户端列表中；只有 DHCP 租约、没有 ARP/Wi-Fi 证据的设备归入“离线设备”。同一 MAC 的多个 IP 会合并显示。Wi-Fi 设备合并展示，5GHz 优先、2.4GHz 固定排后，并显示频段 / 信道与协商速率；有线设备的速率读取自路由器对应网口，并标注真实端口名，经过交换机时显示的是交换机上行端口速率。其余在线设备按有线、访客或 IoT 网络归类。识别到型号时直接用型号替换主机名显示；没有型号时继续显示 DHCP 主机名。流量为当前 conntrack 表中两个方向的累计字节，未开启每设备流量统计时仍可能低于真实值。
+            “在线”表示设备当前出现在 ARP 表或 Wi-Fi 客户端列表中；只有 DHCP 租约、没有 ARP/Wi-Fi 证据的设备归入“离线设备”。同一 MAC 的多个 IP 会合并显示。Wi-Fi 设备合并展示，5GHz 优先、2.4GHz 固定排后，并显示频段 / 信道与协商速率；有线设备的速率读取自路由器对应网口，并标注真实端口名，经过交换机时显示的是交换机上行端口速率。其余在线设备按有线、访客或 IoT 网络归类。默认在识别到型号时显示型号，否则显示 DHCP 主机名；点击主机名旁的铅笔可手动修改，留空保存会恢复自动名称。流量为当前 conntrack 表中两个方向的累计字节，未开启每设备流量统计时仍可能低于真实值。
           </div>
         </section>
       </div>
@@ -1700,6 +1706,19 @@ async function loadTraffic(){
 function deviceScope(x){
   return x.scope==="routed"?"routed":"lan";
 }
+function deviceDisplayName(x,fallback="—"){
+  return x.manual_hostname||x.model||x.hostname||fallback;
+}
+function deviceNameCell(x){
+  const label=deviceDisplayName(x);
+  const autoName=x.model||x.hostname||"";
+  const current=x.manual_hostname||(label==="—"?"":label);
+  return '<span class="device-name">'+esc(label)
+    +'<button type="button" class="device-name-edit" data-device-name-edit'
+    +' data-mac="'+escAttr(x.mac||"")+'" data-ip="'+escAttr(x.ip||"")+'"'
+    +' data-current="'+escAttr(current)+'" data-auto-name="'+escAttr(autoName)+'"'
+    +' title="编辑主机名" aria-label="编辑主机名">✎</button></span>';
+}
 function renderDeviceSources(x){
   const labels={arp:"ARP",dhcp:"DHCP",conntrack:"conntrack"};
   const sources=Array.isArray(x.sources)?x.sources:[];
@@ -1719,7 +1738,7 @@ function renderDeviceRows(tbody,list,emptyText,routed){
     const tr=document.createElement("tr");
     const status=x.scan_suspect?'<span class="badge critical">疑似扫描</span>'
       :(routed?'<span class="badge info">跨网段</span>':'<span class="badge ok">正常</span>');
-    tr.innerHTML='<td class="pname">'+esc(x.ip||"—")+'</td><td>'+esc(x.model||x.hostname||"—")+'</td>'
+    tr.innerHTML='<td class="pname">'+esc(x.ip||"—")+'</td><td>'+deviceNameCell(x)+'</td>'
       +'<td class="pid">'+esc(x.mac||"—")+'</td><td>'+renderDeviceSources(x)+'</td>'
       +'<td class="num">'+num(x.connections)+'</td><td class="num">'+num(x.ports)+'</td>'
       +'<td class="num">'+fmtBytes(x.download)+'</td><td class="num">'+fmtBytes(x.upload)+'</td>'
@@ -1756,6 +1775,7 @@ function mergeLanDevices(list){
     cur.last_offline=Math.max(num(cur.last_offline),num(x.last_offline));
     (Array.isArray(x.sources)?x.sources:[]).forEach(s=>{ if(!cur.sources.includes(s)) cur.sources.push(s); });
     if(!cur.hostname&&x.hostname) cur.hostname=x.hostname;
+    if(!cur.manual_hostname&&x.manual_hostname) cur.manual_hostname=x.manual_hostname;
     if(x.model&&(!cur.model||modelSourceRank(x.model_source)>modelSourceRank(cur.model_source))){
       cur.model=x.model; cur.model_id=x.model_id||""; cur.model_source=x.model_source||"";
     }
@@ -1831,7 +1851,7 @@ function lanRow(x){
   const bandChannel=x.__wifi?(esc(band)+(num(x.__channel)?" / "+num(x.__channel):"")):"—";
   const rate=x.__rate?(fixed(x.__rate,0)+" Mbps"+(x.__linkPort?" · "+esc(x.__linkPort):"")):"—";
   return '<tr class="'+(x.__online?"":"offline-row")+'">'
-    +'<td class="pname">'+esc(x.ip||"—")+'</td><td>'+esc(x.model||x.hostname||"—")+'</td>'
+    +'<td class="pname">'+esc(x.ip||"—")+'</td><td>'+deviceNameCell(x)+'</td>'
     +'<td class="pid">'+esc(x.mac||"—")+'</td><td>'+accessBadge(x)+'</td>'
     +'<td>'+bandChannel+'</td><td class="ctr">'+rate+'</td>'
     +'<td>'+signalCell(x.__wifi?x.__wifi.signal_dbm:null)+'</td>'
@@ -1863,7 +1883,7 @@ function renderLanGroups(devices){
       +'<div class="device-group-head"><div class="device-group-title"><span class="device-dot"></span>'
       +'<b>'+esc(def.title)+'</b><span class="tiny dim2">'+esc(note)+'</span></div>'
       +'<span class="badge '+(def.key==="offline"?"":"ok")+'">'+esc(badge)+'</span></div>'
-      +'<div class="table-wrap"><table><thead><tr><th>IP</th><th>主机名</th><th>MAC</th><th>接入方式</th><th>频段 / 信道</th><th class="ctr">协商速率</th><th>信号</th>'
+      +'<div class="table-wrap"><table><thead><tr><th>IP</th><th title="点击铅笔图标可手动改名">主机名</th><th>MAC</th><th>接入方式</th><th>频段 / 信道</th><th class="ctr">协商速率</th><th>信号</th>'
       +'<th class="num">连接数</th><th class="num">下载</th><th class="num">上传</th>'
       +'<th title="按采集周期记录的上线确认时间">上线时间</th>'
       +'<th title="最后一次在线确认时间，精度约 10 秒">下线时间</th>'
@@ -1891,14 +1911,54 @@ function renderDevices(d){
   $("devConnections").textContent=fmtCount(conns);
   const top=[...prepared,...routed].sort((a,b)=>num(b.total)-num(a.total))[0]||null;
   $("devTopTraffic").textContent=top?fmtBytes(top.total):"—";
-  const topName=top?(top.model||top.hostname||top.ip||"—"):"—";
-  $("devTopPeer").textContent=top?((deviceScope(top)==="routed"?"跨网段 · ":"")+topName+(top.ip&&(top.model||top.hostname)?" · "+top.ip:"")):"—";
+  const topName=top?deviceDisplayName(top,top.ip||"—"):"—";
+  $("devTopPeer").textContent=top?((deviceScope(top)==="routed"?"跨网段 · ":"")+topName+(top.ip&&(top.manual_hostname||top.model||top.hostname)?" · "+top.ip:"")):"—";
   $("devRoutedBadge").textContent=routed.length+" 条";
   const hint=$("scanHint");
   if(dev.scan_hint){ hint.hidden=false; hint.innerHTML='<b>疑似扫描：</b>'+esc(dev.scan_hint); }else{ hint.hidden=true; hint.innerHTML=""; }
   renderLanGroups(prepared);
   renderDeviceRows($("routedDevicesBody"),routed,"未发现跨网段 / VPN 的 conntrack 记录",true);
   $("devicesError").textContent=dev.error?("采集提示："+dev.error):(dev.available?"":"采集功能不可用");
+}
+function applyDeviceNameLocally(mac,ip,name){
+  if(!LAST||!LAST.devices) return;
+  const targetMac=String(mac||"").toLowerCase();
+  const targetIp=String(ip||"");
+  const apply=list=>{
+    if(!Array.isArray(list)) return;
+    list.forEach(x=>{
+      const sameMac=targetMac&&String(x.mac||"").toLowerCase()===targetMac;
+      const sameIp=targetIp&&String(x.ip||"")===targetIp;
+      if(sameMac||sameIp) x.manual_hostname=name;
+    });
+  };
+  apply(LAST.devices.devices);
+  apply(LAST.devices.top);
+  renderDevices(LAST);
+}
+async function editDeviceName(btn){
+  const mac=btn.dataset.mac||"";
+  const ip=btn.dataset.ip||"";
+  if(!mac&&!ip) return;
+  const current=btn.dataset.current||"";
+  const autoName=btn.dataset.autoName||"";
+  const hint=autoName?("当前自动名称："+autoName+"\n"):"";
+  const value=window.prompt("输入设备主机名（留空恢复自动名称）：\n"+hint,current);
+  if(value===null) return;
+  const name=value.trim();
+  if(Array.from(name).length>64){ toast("主机名不能超过 64 个字符","error"); return; }
+  try{
+    await apiJSON("api/device/name",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({mac,ip,name})
+    });
+    applyDeviceNameLocally(mac,ip,name);
+    toast(name?"主机名已更新":"已恢复自动主机名","ok");
+    tickStats(true);
+  }catch(e){
+    if(e.message!=="需要访问口令") toast("主机名保存失败："+e.message,"error");
+  }
 }
 
 /* ---------- 记录/告警 ---------- */
@@ -2503,6 +2563,10 @@ $$("#devFilter .tab").forEach(btn=>btn.addEventListener("click",()=>{
   $$("#devFilter .tab").forEach(b=>b.classList.toggle("on",b===btn));
   if(LAST) renderDevices(LAST);
 }));
+document.addEventListener("click",ev=>{
+  const btn=ev.target.closest&&ev.target.closest("button[data-device-name-edit]");
+  if(btn) editDeviceName(btn);
+});
 $$(".tab[data-mode]").forEach(btn=>btn.addEventListener("click",()=>{
   PROC_MODE=btn.dataset.mode;
   $$(".tab[data-mode]").forEach(b=>b.classList.toggle("on",b===btn));

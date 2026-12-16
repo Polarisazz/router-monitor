@@ -71,6 +71,7 @@ GitHub 更新仓库：<https://github.com/Polarisazz/router-monitor>
 - v1.6.33 移除流量接口列表底部的横向拖动滚动条，保留下行 KB/s 后的隐藏接口说明。
 - v1.6.34 修复 PPPoE/NAT 环境下设备页下载流量始终为 0：conntrack 回包元组不再要求目标地址仍是内网 IP，而是按连接方向成对归属上传和下载字节；单设备流量账本同步修正。
 - v1.6.35 移除设备页“型号”列；识别到的型号直接替换主机名显示，未识别时继续显示 DHCP 主机名。
+- v1.6.36 设备页主机名支持手动修改并持久化到 `/data/router-monitor/device-names.json`；手动名称优先于型号和 DHCP 主机名，留空保存可恢复自动名称。
 
 ## 文件说明
 

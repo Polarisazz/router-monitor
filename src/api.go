@@ -36,6 +36,7 @@ func makeMuxWithOptions(s *sampler, webDir, token string, paths appPaths, manage
 		case "/api/history", "/api/history.csv", "/api/traffic", "/api/logs", "/api/diagnostics",
 			"/api/config/export", "/api/config/import", "/api/updates",
 			"/api/update/check", "/api/update/apply", "/api/update/rollback",
+			"/api/device/name",
 			"/api/wol", "/api/wol/devices", "/api/wol/wake", "/api/wol/settings":
 			securityHeaders(w)
 			if !requestTokenOK(token, r) {
@@ -181,6 +182,49 @@ func handleOps(w http.ResponseWriter, r *http.Request, s *sampler, paths appPath
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "restart_required": true})
+	case "/api/device/name":
+		if r.Method != http.MethodPost {
+			methodNotAllowed(w, "POST")
+			return
+		}
+		var input struct {
+			MAC  string `json:"mac"`
+			IP   string `json:"ip"`
+			Name string `json:"name"`
+		}
+		data, err := io.ReadAll(io.LimitReader(r.Body, 4096+1))
+		if err != nil || len(data) > 4096 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请求过大或读取失败"})
+			return
+		}
+		if err := json.Unmarshal(data, &input); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "JSON 解析失败"})
+			return
+		}
+		clean, err := cleanManualDeviceName(input.Name)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		mac, err := cleanDeviceMAC(input.MAC)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		ip, err := cleanDeviceIP(input.IP)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if mac == "" && ip == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "缺少设备 MAC 或 IP"})
+			return
+		}
+		if err := s.setDeviceName(mac, ip, clean); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "保存主机名失败：" + err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "manual_hostname": clean})
 	case "/api/updates":
 		requireGET(w, r, func() {
 			status := updates.status()

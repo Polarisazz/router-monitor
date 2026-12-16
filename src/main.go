@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const version = "1.6.35"
+const version = "1.6.36"
 const historySeconds = 180
 
 type TempPoint [2]interface{}
@@ -270,6 +270,9 @@ type sampler struct {
 	sessionMu             sync.Mutex
 	deviceSessions        map[string]*deviceSession
 	deviceSessionFile     string
+	deviceNamesMu         sync.Mutex
+	deviceNames           map[string]string
+	deviceNameFile        string
 }
 
 func logLine(format string, args ...interface{}) {
@@ -314,6 +317,7 @@ func newSampler(demo bool, interval time.Duration) *sampler {
 		rnd: rand.New(rand.NewSource(20261202)), demoTick: 0,
 		uid: map[int]string{}, alertActive: map[string]bool{},
 		deviceSessions: map[string]*deviceSession{},
+		deviceNames:    map[string]string{},
 	}
 }
 
@@ -325,6 +329,7 @@ func (s *sampler) sampleOnce() {
 	} else {
 		snap = s.realStats(now)
 	}
+	snap.Devices = s.applyDeviceNames(snap.Devices)
 	alerts := s.evaluateAlerts(now, snap)
 	snap.Alerts = alerts
 	snap.Traffic = s.trafficSummary(now)
@@ -346,6 +351,7 @@ func (s *sampler) snapshot() Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := s.latest
+	out.Devices = s.applyDeviceNames(out.Devices)
 	out.History = History{
 		CPU: append([]float64(nil), s.histCPU...),
 		Mem: append([]float64(nil), s.histMem...),
@@ -750,6 +756,7 @@ func main() {
 	s.setTrafficFile(trafficFileName(cfg.DataDir))
 	s.setDeviceTrafficFile(deviceTrafficFileName(cfg.DataDir))
 	s.setDeviceSessionFile(deviceSessionFileName(cfg.DataDir))
+	s.setDeviceNameFile(deviceNameFileName(cfg.DataDir))
 	s.quality = newQualityProbe(cfg)
 	s.notify = newNotifier(cfg)
 	wol := newWOLManager(cfg.DataDir)
